@@ -653,4 +653,4 @@ class MqttMap extends HTMLElementExtendedMinimum {
 }
 customElements.define('mqtt-map', MqttMap);
 
-export { MqttMap, ancestorTile, canLocate, fallbackTileLayer, layerAvailability, layerZoomTarget, mapLayerNames, mapPins, mapPrefsLoad, mapPrefsSave, mapSources, worstStatus };
+export { BASE_NAME, MqttMap, ancestorTile, canLocate, fallbackTileLayer, layerAvailability, leafletLoad, layerZoomTarget, mapLayerNames, mapPins, mapPrefsLoad, mapPrefsSave, mapSources, worstStatus };

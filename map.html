@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#007bff">
+    <title>Frugal IoT - Map</title>
+    <link href="./frugaliot.css" rel="stylesheet" type="text/css">
+    <script type="importmap">
+        {
+        "imports": {
+            "csv-parse": "/node_modules/csv-parse/dist/esm/index.js"
+            }
+        }
+    </script>
+    <!-- Readings from /api/data at the nodes' locations, from the parameters in this page's URL - see mappage.js -->
+    <script src="./mappage.js" type="module"></script>
+</head>
+<body>
+<fi-map-page></fi-map-page>
+</body>
+</html>

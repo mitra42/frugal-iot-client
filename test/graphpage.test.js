@@ -31,6 +31,14 @@ describe('the page URL', () => {
     assert.equal(new URL(gp.dataUrl(p), 'https://x').searchParams.get('agg'), null);
     assert.ok(p.tz);
   });
+  test('a relative from or to is that long before now, for a link that is kept', () => {
+    const now = Date.parse('2026-11-22T12:00:00Z');
+    const p = gp.graphParams('?device=dev/lotus/a&from=-7d&to=-30m', now);
+    assert.equal(p.from, String(now - 7 * 86400000));
+    assert.equal(p.to, String(now - 30 * 60000));
+    assert.equal(gp.graphParams('?from=2026-11-01', now).from, '2026-11-01');
+    assert.equal(gp.graphParams('?from=-7y', now).from, '-7y'); // left for the server to refuse
+  });
 });
 
 describe('SenML to series', () => {

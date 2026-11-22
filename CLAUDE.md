@@ -19,7 +19,9 @@ it loadable on its own, and it is maintained by reaching the display elements **
 | `nodeconfig.js` | none | the serial config protocol and the batch profile — no DOM, used by `flash.js` |
 | `admin.js` | core | `mqtt-admin` — one admin section, rendered per card by `cards.js` |
 | `login.js` | core | `mqtt-login` — sign in, register, forgot/reset password; light DOM |
-| `graphpage.js` | core, graph | `fi-graph-page` — one chart of `/api/data`, everything from the URL (the server's MCP `graph_link`); no MQTT; light DOM |
+| `readings.js` | core | what `graphpage.js` and `mappage.js` share: the page's URL, the `/api/data` request, SenML into series, a field's schema |
+| `graphpage.js` | core, graph, readings | `fi-graph-page` — one chart of `/api/data`, everything from the URL (the server's MCP `graph_link`); no MQTT; light DOM |
+| `mappage.js` | core, map, readings | `fi-map-page` — `/api/data` as pins at `/api/locations`, coloured by value, a slider through the buckets (the server's MCP `map_link`); no MQTT; light DOM |
 
 Every page loads the modules it needs; there is no file that loads everything.
 
@@ -28,6 +30,7 @@ Every page loads the modules it needs; there is no file that loads everything.
 | `index.html` | `dashboard.js` — the card UI |
 | `login.html` | `login.js`, which imports only `core.js` — that is why `mqtt-login` is not in `admin.js` |
 | `graph.html` | `graphpage.js`. Session-gated by the server like `index.html`, so never in the service worker's `urlsToCache` |
+| `map.html` | `mappage.js`. Session-gated the same way |
 | `index-embedded.html`, `dashboard_example.html` | `core.js` + `widgets.js` + `graph.js` |
 
 Retired with the pre-cards UI: `index-old.html`, `index-project.html`, `nodeview.js` and
