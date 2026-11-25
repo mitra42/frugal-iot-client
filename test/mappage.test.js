@@ -46,11 +46,32 @@ describe('values', () => {
     { node: 'dev/lotus/a', module: 'sht', field: 'humidity', mean: [{ t: 0, v: 60 }] },
   ];
   test('fields, and one field\'s buckets per node', () => {
-    assert.deepEqual(mp.fieldsOf(series), ['sht/humidity', 'sht/temperature']);
+    assert.deepEqual(mp.fieldsOf(series), ['humidity', 'temperature']);
     const byNode = mp.bucketsByNode(series, 'sht/temperature');
     assert.deepEqual([...byNode.keys()], ['dev/lotus/a', 'dev/lotus/b']);
     assert.deepEqual(byNode.get('dev/lotus/a').get(H), { mean: 30, min: 25, max: 35, count: 1 });
     assert.deepEqual(mp.bucketTimes(byNode), [0, H]);
+  });
+  test('a field is every node\'s, from whichever module it has; each module is a choice too', () => {
+    // dev/lotus/+/+/temperature: sht on one node, aht20 and bmp280 on another
+    const mixed = [
+      { node: 'dev/lotus/s', module: 'sht', field: 'temperature', mean: [{ t: 0, v: 20 }], count: [{ t: 0, v: 9 }] },
+      { node: 'dev/lotus/x', module: 'bmp280', field: 'temperature', mean: [{ t: 0, v: 31 }], count: [{ t: 0, v: 2 }] },
+      { node: 'dev/lotus/x', module: 'aht20', field: 'temperature', mean: [{ t: 0, v: 30 }], count: [{ t: 0, v: 5 }] },
+    ];
+    const fields = mp.fieldsOf(mixed);
+    assert.deepEqual(fields, ['temperature', 'aht20/temperature', 'bmp280/temperature', 'sht/temperature']);
+    const all = mp.bucketsByNode(mixed, 'temperature');
+    assert.deepEqual([...all.keys()], ['dev/lotus/s', 'dev/lotus/x']);
+    assert.equal(all.get('dev/lotus/x').module, 'aht20', 'two on one node: the one with more readings');
+    assert.equal(all.get('dev/lotus/x').get(0).mean, 30);
+    const one = mp.bucketsByNode(mixed, 'bmp280/temperature');
+    assert.deepEqual([...one.keys()], ['dev/lotus/x']);
+    assert.equal(one.get('dev/lotus/x').get(0).mean, 31);
+    // what a link asks for
+    assert.equal(mp.chooseField(fields, 'bmp280/temperature'), 'bmp280/temperature');
+    assert.equal(mp.chooseField(['temperature'], 'sht/temperature'), 'temperature', 'one module: no choice by module');
+    assert.equal(mp.chooseField(fields, ''), 'temperature');
   });
   test('the whole period weighs each bucket\'s mean by its count', () => {
     const byNode = mp.bucketsByNode(series, 'sht/temperature');

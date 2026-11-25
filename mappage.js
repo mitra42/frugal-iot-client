@@ -21,7 +21,7 @@
  * No MQTT: this is history only. Leaflet and the tile sources are the dashboard map's (map.js).
  */
 
-import { BASE_NAME, fallbackTileLayer, leafletLoad, mapSources } from './map.js';
+import { BASE_NAME, fallbackTileLayer, leafletLoad, mapPrefsLoad, mapPrefsSave, mapSources } from './map.js';
 import { configSet, el, getString, redirectToLogin, unitSymbol } from './core.js';
 import { dataUrl, fieldInfo, graphParams, seriesFromSenML, UNIT_MS } from './readings.js';
 
@@ -63,24 +63,65 @@ export function locationsUrl(nodes, { from, to, bucket, tz }) {
   return `/api/locations?${q}`;
 }
 
-// The fields in the readings, in order: ['sht/humidity', 'sht/temperature']
+/*
+ * The choices of what to map. A field on its own ("temperature") is every node's, from whichever
+ * module measures it there - dev/lotus/+/+/temperature is sht on some nodes and aht20 on others, and
+ * the point of the map is to compare them. Where more than one module measures a field, each is a
+ * choice as well ("aht20/temperature"): ['humidity', 'temperature', 'aht20/temperature', ...]
+ */
 export function fieldsOf(series) {
-  return [...new Set(series.map((s) => `${s.module}/${s.field}`))].sort();
+  const modules = new Map();
+  for (const s of series) {
+    if (!modules.has(s.field)) modules.set(s.field, new Set());
+    modules.get(s.field).add(s.module);
+  }
+  const out = [];
+  for (const field of [...modules.keys()].sort()) {
+    out.push(field);
+    const ms = [...modules.get(field)].sort();
+    if (ms.length > 1) out.push(...ms.map((m) => `${m}/${field}`));
+  }
+  return out;
 }
 
-// For one field: node -> Map(bucket start -> { mean, min, max, count })
+// A choice from fieldsOf, or what a link asked for: field= may name a module the readings do not split by
+export function chooseField(fields, asked) {
+  if (fields.includes(asked)) return asked;
+  const field = (asked || '').split('/').pop();
+  return fields.includes(field) ? field : fields[0];
+}
+
+function matches(s, key) {
+  return key.includes('/') ? `${s.module}/${s.field}` === key : s.field === key;
+}
+
+// The series a choice covers, for its name and units
+export function seriesFor(series, key) {
+  return series.find((s) => matches(s, key));
+}
+
+/*
+ * For one choice: node -> Map(bucket start -> { mean, min, max, count }), the Map carrying .module -
+ * which module it came from. A node with two modules measuring the field (aht20 and bmp280 on one
+ * board) has one pin, so it shows the one with more readings in the period: the other is a choice.
+ */
 export function bucketsByNode(series, key) {
   const out = new Map();
   for (const s of series) {
-    if (`${s.module}/${s.field}` !== key) continue;
+    if (!matches(s, key)) continue;
     const buckets = new Map();
+    let readings = 0;
     for (const agg of [...AGGS, 'count']) {
       for (const { t, v } of s[agg] || []) {
         if (!buckets.has(t)) buckets.set(t, {});
         buckets.get(t)[agg] = v;
+        if (agg === 'count') readings += v;
       }
     }
-    out.set(s.node, buckets);
+    buckets.module = s.module;
+    buckets.readings = readings;
+    const had = out.get(s.node);
+    if (!had || had.readings < readings) out.set(s.node, buckets);
   }
   return out;
 }
@@ -262,7 +303,7 @@ class MapPage extends HTMLElement {
     this.locations = new Map(located.nodes.map((n) => [n.node, n]));
 
     this.fields = fieldsOf(this.series);
-    this.field = this.fields.includes(params.field) ? params.field : this.fields[0];
+    this.field = chooseField(this.fields, params.field);
     this.agg = params.agg;
     this.t = null;
     leafletLoad((err) => {
@@ -305,10 +346,33 @@ class MapPage extends HTMLElement {
       if (base) layer.addTo(map);
       else (overlays[s.name] ||= L.layerGroup()).addLayer(layer);
     });
+    this.rememberLayers(map, overlays);
     if (Object.keys(overlays).length) L.control.layers(null, overlays).addTo(map);
     this.boxes = L.layerGroup().addTo(map);
     this.pins = L.layerGroup().addTo(map);
     if (window.ResizeObserver) new ResizeObserver(() => map.invalidateSize()).observe(this.canvas);
+  }
+
+  /*
+   * Imagery on or off as the dashboard's map has it for these nodes' project, and a switch here
+   * changes it there too - so the two maps agree, and someone who turned imagery on once does not
+   * find it missing here. Several projects: on if any has it, and a switch sets them all.
+   */
+  rememberLayers(map, overlays) {
+    const projects = [...new Set(this.series.map((s) => s.node.split('/').slice(0, 2).join('/')))];
+    const prefs = (twig) => mapPrefsLoad({ twig });
+    Object.entries(overlays).forEach(([name, group]) => {
+      if (projects.some((twig) => (prefs(twig).layers || {})[name])) group.addTo(map);
+    });
+    map.on('overlayadd overlayremove', (e) => {
+      const name = Object.keys(overlays).find((n) => overlays[n] === e.layer);
+      if (!name) return;
+      projects.forEach((twig) => {
+        const p = prefs(twig);
+        p.layers = { ...(p.layers || {}), [name]: e.type === 'overlayadd' };
+        mapPrefsSave({ twig }, p);
+      });
+    });
   }
 
   // A field chosen: its scale, its slider, and a map fitted to its nodes
@@ -324,15 +388,15 @@ class MapPage extends HTMLElement {
   }
 
   renderControls() {
-    const info = fieldInfo(...this.field.split('/'));
+    const info = this.infoFor(this.field);
     const fieldChoice = this.fields.length > 1
       ? el('select', { class: 'fi-mappage__field', onchange: (e) => this.selectField(e.target.value) },
         this.fields.map((k) => {
-          const o = el('option', { value: k, i8n: false, textContent: getString(fieldInfo(...k.split('/')).name) });
+          const o = el('option', { value: k, i8n: false, textContent: this.labelFor(k) });
           o.selected = k === this.field;
           return o;
         }))
-      : el('span', { class: 'fi-mappage__fieldname', i8n: false, textContent: getString(info.name) });
+      : el('span', { class: 'fi-mappage__fieldname', i8n: false, textContent: this.labelFor(this.field) });
     this.controls.replaceChildren(fieldChoice, el('span', { class: 'fi-mappage__aggs' }, AGGS.map((agg) => {
       const b = el('button', { class: 'fi-btn', type: 'button', textContent: agg[0].toUpperCase() + agg.slice(1),
         onclick: () => { this.agg = agg; this.renderControls(); this.draw(); } });
@@ -377,10 +441,22 @@ class MapPage extends HTMLElement {
       : whenText(fmt, this.t, this.t + bucketMs, bucketMs);
   }
 
+  // Name and units of a choice: a field alone is named as the field, from the first module measuring it
+  infoFor(key) {
+    const s = seriesFor(this.series, key);
+    return s ? fieldInfo(s.module, s.field) : { name: key };
+  }
+
+  // "Temperature", or "Temperature (aht20)" for one module's
+  labelFor(key) {
+    const name = getString(this.infoFor(key).name);
+    return key.includes('/') ? `${name} (${key.split('/')[0]})` : name;
+  }
+
   // Pins (and boxes) for the field, aggregate and time chosen
   draw() {
     const L = window.L;
-    const info = fieldInfo(...this.field.split('/'));
+    const info = this.infoFor(this.field);
     const unit = unitSymbol(info.units);
     const range = scaleRange(this.byNode, this.agg);
     this.pins.clearLayers();
@@ -401,7 +477,7 @@ class MapPage extends HTMLElement {
       L.marker([where.lat, where.lon], {
         icon: L.divIcon({ className: 'fi-mappage__pinicon', html: pin, iconSize: null }),
         title: node.split('/').pop(),
-      }).bindPopup(() => this.popup(node, value, where, info, unit)).addTo(this.pins);
+      }).bindPopup(() => this.popup(node, buckets.module, value, where, info, unit)).addTo(this.pins);
     }
     this.renderLegend(range, unit);
     this.unlocated.hidden = !unlocated.length;
@@ -411,12 +487,13 @@ class MapPage extends HTMLElement {
     );
   }
 
-  popup(node, value, where, info, unit) {
+  popup(node, module, value, where, info, unit) {
+    const field = this.field.split('/').pop();
     const u = unit ? ` ${unit}` : '';
     const row = (label, v) => el('div', {}, [el('span', { textContent: label }), el('span', { i8n: false, textContent: `: ${v}` })]);
     return el('div', { class: 'fi-mappage__popup' }, [
       el('strong', { i8n: false, textContent: node.split('/').pop() }),
-      el('div', { i8n: false, textContent: getString(info.name) }),
+      el('div', { i8n: false, textContent: `${getString(info.name)} (${module})` }),
       ...(value ? [
         row('Mean', `${formatValue(value.mean)}${u}`),
         row('Min', `${formatValue(value.min)}${u}`),
@@ -424,7 +501,7 @@ class MapPage extends HTMLElement {
         ...(value.count ? [row('Readings', String(value.count))] : []),
       ] : [el('div', { textContent: 'No readings for that time' })]),
       ...(where.source === 'gps' ? [el('div', { class: 'fi-mappage__note', textContent: 'From GPS' })] : []),
-      el('a', { href: graphLinkFor(node, this.field, this.params), textContent: 'Graph' }),
+      el('a', { href: graphLinkFor(node, `${module}/${field}`, this.params), textContent: 'Graph' }),
     ]);
   }
 
