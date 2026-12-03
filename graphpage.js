@@ -15,34 +15,22 @@
  * 401 from /api/data (a session that ended while the page was open) goes to the login page and back.
  */
 
-import { Chart, variantColor, addAlpha } from './graph.js';
+import { Chart, addAlpha, axisToggle, gapSegment, pickColor, pinchZoom, timeAxis, withGaps } from './graph.js';
 import { configSet, el, getString, redirectToLogin, unitSymbol } from './core.js';
-import { dataUrl, fieldInfo, graphParams, seriesFromSenML } from './readings.js';
+import { dataUrl, fieldInfo, graphParams, nodeEntries, nodeLabel, seriesFromSenML } from './readings.js';
 
 // Shared with map.html, and still exported from here for whoever imported them from here first
-export { dataUrl, fieldInfo, graphParams, seriesFromSenML };
+export { dataUrl, fieldInfo, graphParams, seriesFromSenML, withGaps };
 
-const RAW_GAP_MS = 3600000; // unbucketed, a silence longer than this is drawn as a break in the line
 // For a field the schema gives no colour, so lines are still told apart
 const PALETTE = ['#1f77b4', '#d62728', '#2ca02c', '#9467bd', '#ff7f0e', '#17becf', '#8c564b', '#e377c2'];
 
-// Chart.js points, with a null wherever the readings stop for longer than gapMs, so a line breaks
-// at a gap instead of drawing a straight line across days nobody measured
-export function withGaps(points, gapMs) {
-  const out = [];
-  for (let i = 0; i < points.length; i++) {
-    if (i && points[i].t - points[i - 1].t > gapMs) out.push({ x: points[i - 1].t + 1, y: null });
-    out.push({ x: points[i].t, y: points[i].v });
-  }
-  return out;
-}
-
 // The Chart.js datasets and y scales for a set of series
-export function chartData(series, { bucketMs }) {
+export function chartData(series, { bucketMs }, entries = new Map()) {
   const nodes = new Set(series.map((s) => s.node));
   const scales = {};
   const datasets = [];
-  const used = new Map(); // colour -> how many lines already have it
+  const taken = []; // colours already drawn
   series.forEach((s, i) => {
     const info = fieldInfo(s.module, s.field);
     const unit = info.units || '';
@@ -53,14 +41,14 @@ export function chartData(series, { bucketMs }) {
         type: 'linear', position: n % 2 ? 'right' : 'left',
         grid: { drawOnChartArea: n === 0 },
         title: { display: !!unit, text: unitSymbol(unit) },
+        grace: '5%', // fitted; a tap on the axis switches to the schema's range (graph.js axisToggle)
+        ...(info.min !== undefined || info.max !== undefined ? { fiFullRange: { min: info.min, max: info.max } } : {}),
       };
     }
-    const base = info.color || PALETTE[i % PALETTE.length];
-    const n = used.get(base) || 0;
-    used.set(base, n + 1);
-    const color = variantColor(base, n);
+    const { color } = pickColor(info.color || PALETTE[i % PALETTE.length], taken);
+    taken.push(color);
     // The node only when there is more than one; the field always
-    const label = `${nodes.size > 1 ? `${s.node.split('/').pop()} ` : ''}${getString(info.name)}${unit ? ` (${unitSymbol(unit)})` : ''}`;
+    const label = `${nodes.size > 1 ? `${nodeLabel(s.node, entries.get(s.node))} ` : ''}${getString(info.name)}${unit ? ` (${unitSymbol(unit)})` : ''}`;
     if (s.mean) {
       const gap = bucketMs * 1.5;
       // The band first, so the line is drawn over it. "-1" fills to the dataset before.
@@ -68,11 +56,15 @@ export function chartData(series, { bucketMs }) {
         borderWidth: 0, pointRadius: 0, fill: false });
       datasets.push({ label: `${label} max`, band: true, data: withGaps(s.max || [], gap), yAxisID: axis,
         borderWidth: 0, pointRadius: 0, fill: '-1', backgroundColor: addAlpha(color, 0.2) });
-      datasets.push({ label, data: withGaps(s.mean, gap), yAxisID: axis, borderColor: color,
-        backgroundColor: color, borderWidth: 2, pointRadius: 0, fill: false });
+      const line = { label, data: s.mean.map((p) => ({ x: p.t, y: p.v })), gapMs: gap, yAxisID: axis,
+        borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 0, fill: false };
+      line.segment = gapSegment(line);
+      datasets.push(line);
     } else {
-      datasets.push({ label, data: withGaps(s.points || [], RAW_GAP_MS), yAxisID: axis, borderColor: color,
-        backgroundColor: color, borderWidth: 1, pointRadius: 1, fill: false });
+      const line = { label, data: (s.points || []).map((p) => ({ x: p.t, y: p.v })), yAxisID: axis,
+        borderColor: color, backgroundColor: color, borderWidth: 1, pointRadius: 1, fill: false };
+      line.segment = gapSegment(line);
+      datasets.push(line);
     }
   });
   return { datasets, scales };
@@ -117,12 +109,13 @@ class GraphPage extends HTMLElement {
     }
     const series = seriesFromSenML(body);
     if (!series.length) return this.message(getString('No readings for that time'));
+    const entries = await nodeEntries([...new Set(series.map((s) => s.node))], params);
     this.status.hidden = true;
-    this.draw(series, params);
+    this.draw(series, params, entries);
   }
 
-  draw(series, params) {
-    const { datasets, scales } = chartData(series, params);
+  draw(series, params, entries) {
+    const { datasets, scales } = chartData(series, params, entries);
     this.chart = new Chart(this.canvas, {
       type: 'line',
       data: { datasets },
@@ -132,8 +125,8 @@ class GraphPage extends HTMLElement {
         animation: false,
         parsing: false,
         interaction: { mode: 'nearest', axis: 'x', intersect: false },
-        scales: {
-          x: { type: 'time', adapters: { date: { zone: params.tz } } },
+        scales: this.scales = {
+          x: timeAxis({ adapters: { date: { zone: params.tz } } }),
           ...scales,
         },
         plugins: {
@@ -142,7 +135,9 @@ class GraphPage extends HTMLElement {
           tooltip: { filter: (item) => !item.dataset.band },
         },
       },
+      plugins: [axisToggle(this.scales)],
     });
+    pinchZoom(this.canvas, () => this.chart, this.scales, 'x');
   }
 }
 customElements.define('fi-graph-page', GraphPage);

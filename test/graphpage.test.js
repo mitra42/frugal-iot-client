@@ -83,6 +83,13 @@ describe('what the chart is given', () => {
     assert.match(datasets[0].label, /^a /);
     assert.notEqual(datasets[0].borderColor, datasets[1].borderColor);
   });
+  test('a node is called by its frugal_iot/name where /api/locations knew it, by its id where not', () => {
+    const one = (node) => ({ node, module: 'sht', field: 'temperature', points: [{ t: 0, v: 20 }] });
+    const entries = new Map([['dev/lotus/a', { node: 'dev/lotus/a', name: 'Greenhouse' }]]);
+    const { datasets } = gp.chartData([one('dev/lotus/a'), one('dev/lotus/b')], { bucketMs: 0 }, entries);
+    assert.match(datasets[0].label, /^Greenhouse /);
+    assert.match(datasets[1].label, /^b /);
+  });
   test('a field the schema does not know still gets a name and a colour', () => {
     const info = gp.fieldInfo('nosuch', 'thing');
     assert.equal(info.name, 'thing');

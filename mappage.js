@@ -23,7 +23,9 @@
 
 import { BASE_NAME, fallbackTileLayer, leafletLoad, mapPrefsLoad, mapPrefsSave, mapSources } from './map.js';
 import { configSet, el, getString, redirectToLogin, unitSymbol } from './core.js';
-import { dataUrl, fieldInfo, graphParams, seriesFromSenML, UNIT_MS } from './readings.js';
+import { dataUrl, fieldInfo, graphParams, locationsUrl, nodeLabel, seriesFromSenML, UNIT_MS } from './readings.js';
+
+export { locationsUrl };
 
 const DEFAULT_BUCKET = '1h';
 const AGGS = ['mean', 'min', 'max'];
@@ -51,16 +53,6 @@ export function mapParams(search) {
 // The /api/data request: count as well, so the whole period's mean can weigh each bucket by it
 export function mapDataUrl(params) {
   return dataUrl(params, 'mean,min,max,count');
-}
-
-export function locationsUrl(nodes, { from, to, bucket, tz }) {
-  const q = new URLSearchParams();
-  q.set('node', nodes.join(','));
-  if (from) q.set('from', from);
-  if (to) q.set('to', to);
-  if (bucket) q.set('bucket', bucket);
-  q.set('tz', tz);
-  return `/api/locations?${q}`;
 }
 
 /*
@@ -476,23 +468,25 @@ class MapPage extends HTMLElement {
       pin.style.color = textColorOn(color);
       L.marker([where.lat, where.lon], {
         icon: L.divIcon({ className: 'fi-mappage__pinicon', html: pin, iconSize: null }),
-        title: node.split('/').pop(),
+        title: this.nameOf(node),
       }).bindPopup(() => this.popup(node, buckets.module, value, where, info, unit)).addTo(this.pins);
     }
     this.renderLegend(range, unit);
     this.unlocated.hidden = !unlocated.length;
     this.unlocated.replaceChildren(
       el('span', { textContent: 'No location' }),
-      el('span', { i8n: false, textContent: `: ${unlocated.map((n) => n.split('/').pop()).join(', ')}` }),
+      el('span', { i8n: false, textContent: `: ${unlocated.map((n) => this.nameOf(n)).join(', ')}` }),
     );
   }
+
+  nameOf(node) { return nodeLabel(node, this.locations.get(node)); }
 
   popup(node, module, value, where, info, unit) {
     const field = this.field.split('/').pop();
     const u = unit ? ` ${unit}` : '';
     const row = (label, v) => el('div', {}, [el('span', { textContent: label }), el('span', { i8n: false, textContent: `: ${v}` })]);
     return el('div', { class: 'fi-mappage__popup' }, [
-      el('strong', { i8n: false, textContent: node.split('/').pop() }),
+      el('strong', { i8n: false, textContent: this.nameOf(node) }),
       el('div', { i8n: false, textContent: `${getString(info.name)} (${module})` }),
       ...(value ? [
         row('Mean', `${formatValue(value.mean)}${u}`),

@@ -1016,16 +1016,17 @@ class MqttTopic {
         display: true, // Chart.js hides a scale title unless asked - without this the axis has no label at all
         // noinspection JSUnresolvedReference
         color: this.color,  // The family colour; the per-line variation happens in MqttGraph.addDataset
-        font: { size: 20 },
+        font: { size: 14 },
         // The unit is what tells two axes apart when both read as a number - "Temperature (°C)"
         // noinspection JSUnresolvedReference
         text: getString(this.name.replace(/[0-9]+$/,'')) + (unitSymbol(this.units) ? ` (${unitSymbol(this.units)})` : ''),
       },
-      // 0 is not valid on a logarithmic axis, so fall back to auto-scaling (undefined) rather than 0
+      // Fitted, so a flat reading still shows its change; a tap switches to fiFullRange (graph.js axisToggle).
+      // 0 is not valid on a logarithmic axis, so that one auto-scales from its min.
       // noinspection JSUnresolvedReference
-      min: ((this.type === 'bool') ? false : (this.type === 'exponential' ? (this.min || undefined) : (this.min || 0))),
-      // noinspection JSUnresolvedReference
-      max: ((this.type === 'bool') ? true : undefined),
+      ...(this.type === 'bool' ? { min: false, max: true }
+        : this.type === 'exponential' ? { min: this.min || undefined }
+        : { grace: '5%', fiFullRange: { min: this.min ?? 0, max: this.max } }),
     });
     return t;
   }

@@ -12,7 +12,7 @@ it loadable on its own, and it is maintained by reaching the display elements **
 |---|---|---|
 | `core.js` | none | MQTT plumbing, the `MqttTopic*` data tree, i18n and `el`, `server_config`, `MqttClient`, `MqttWrapper` |
 | `widgets.js` | core | `mqtt-bar`, `mqtt-text`, `mqtt-toggle`, `mqtt-gauge`, `mqtt-slider`, `mqtt-color`, `mqtt-choosetopic` — all shadow DOM |
-| `graph.js` | core, widgets | `mqtt-graph`, `mqtt-graphdataset` — pulls Chart.js |
+| `graph.js` | core, widgets, readings | `mqtt-graph`, `mqtt-graphdataset` — pulls Chart.js; also what `graphpage.js` shares with it: gaps, colours, the time axis, the y-axis toggle |
 | `cards.js` | core, map | the card UI: `mqtt-devicecard`, `mqtt-devicegrid`, `mqtt-projectback`, `mqtt-dashboard`, the layout store |
 | `flash.js` | core | `mqtt-flash` — pulls esptool-js |
 | `map.js` | core | `mqtt-map` — the project's devices as pins; loads Leaflet as classic scripts on first open |
@@ -47,7 +47,7 @@ reasoning, deferred work is L-n, and it is the place to argue with a choice rath
 it in code. `docs/CARDS_PLAN.md` is how it was built, including the bugs found on the way.
 `docs/FLASH_PLAN.md` and `docs/HEADLESS_PLAN.md` cover their own areas; `docs/CONFIG_PLAN.md` covers configuring
 a node over USB (a profile applied to each board, serial transport into the node's existing `set/` path). `docs/LANGUAGES_PLAN.md`
-covers the per-language files and how a page chooses one. `docs/MAPPING_PLAN.md` covers device locations and the map. Comments throughout the code cite
+covers the per-language files and how a page chooses one. `docs/MAPPING_PLAN.md` covers device locations and the map. `docs/GRAPH_PLAN.md` covers both charts: the y range, gaps, the x axis and ranges beyond a day. Comments throughout the code cite
 these by bare filename (`see CARDS_UX.md 4.7`); they all live in `docs/`.
 
 ## Code style

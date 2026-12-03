@@ -93,11 +93,13 @@ div.mqtt-text {
         dial-gauge {--dg-title-font-size: 1em;--dg-numeric-font-size: 1.5em;}
     }
 
+    :host(mqtt-graph) {display: block;}
     .mqtt-graph {
-        .leftright{display:flex; align-items:center;}
-        @media (max-width:1001px) {
-            .graphnavleft, .graphnavright {font-size: xxx-large;}
-        }
+        .mqtt-graph__controls {display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 4px;}
+        .mqtt-graph__controls button {min-width: 2.75em; min-height: 32px; padding: 2px 8px; font: inherit;}
+        .mqtt-graph__controls button[aria-pressed="true"] {font-weight: bold;}
+        .mqtt-graph__controls button[hidden] {display: none;}
+        .mqtt-graph__controls .graphshare {margin-left: auto;}
     }
 
     /* In MqttSlider */

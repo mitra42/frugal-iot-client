@@ -44,6 +44,33 @@ export function dataUrl({ devices, from, to, bucket, tz }, agg = 'mean,min,max')
   return `/api/data?${q}`;
 }
 
+export function locationsUrl(nodes, { from, to, bucket, tz }) {
+  const q = new URLSearchParams();
+  q.set('node', nodes.join(','));
+  if (from) q.set('from', from);
+  if (to) q.set('to', to);
+  if (bucket) q.set('bucket', bucket);
+  q.set('tz', tz);
+  return `/api/locations?${q}`;
+}
+
+// What to call a node: its frugal_iot/name if /api/locations had one, else its id - as usableName does
+export function nodeLabel(node, entry) {
+  return (entry && entry.name) || node.split('/').pop();
+}
+
+// node -> its /api/locations entry, for the names: no bucket, so no history is read.
+// A failure costs only the names
+export async function nodeEntries(nodes, params) {
+  try {
+    const response = await fetch(locationsUrl(nodes, { ...params, bucket: '' }));
+    if (!response.ok) return new Map();
+    return new Map((await response.json()).nodes.map((n) => [n.node, n]));
+  } catch {
+    return new Map();
+  }
+}
+
 /*
  * SenML (API.md 4.2: a base record per node, times relative to it, in seconds) into one entry per
  * node and field: { node, module, field, points: [{ t, v }] } unbucketed, or { node, module, field,
@@ -69,7 +96,7 @@ export function seriesFromSenML(pack) {
   return [...out.values()].sort((a, b) => (`${a.node}/${a.module}/${a.field}` < `${b.node}/${b.module}/${b.field}` ? -1 : 1));
 }
 
-// What the schema (from /config.json) says about a field: { name, units, color }, all optional
+// What the schema (from /config.json) says about a field: { name, units, color, min, max }, all optional
 export function fieldInfo(module, field) {
   const schema = (server_config && server_config.schema) || {};
   const base = moduleBaseId(module);
@@ -82,5 +109,7 @@ export function fieldInfo(module, field) {
     name: (pick('name') || field) + suffix,
     units: pick('units'),
     color: pick('color'),
+    min: pick('min'),
+    max: pick('max'),
   };
 }

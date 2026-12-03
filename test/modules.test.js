@@ -15,8 +15,8 @@ describe('the module graph stays a DAG', () => {
   test('widgets needs only core', () => {
     assert.deepEqual(importsOf('widgets.js').sort(), ['core']);
   });
-  test('graph needs only core and widgets', () => {
-    assert.deepEqual(importsOf('graph.js').sort(), ['core', 'widgets']);
+  test('graph needs only core, widgets and readings', () => {
+    assert.deepEqual(importsOf('graph.js').sort(), ['core', 'readings', 'widgets']);
   });
   test('admin and flash need only core', () => {
     assert.deepEqual(importsOf('admin.js').sort(), ['core']);
