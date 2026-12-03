@@ -2,7 +2,7 @@
 /*
  * Check base/bootloader/ against the toolchains - run as part of a release, and after updating
  * PlatformIO's pioarduino or the Arduino IDE's ESP32 core:
- *   node scripts/check-bootloaders.js [--update[=arduino|pioarduino]] [--strict] [--offline]
+ *   node scripts/check-bootloaders.js [--update] [--strict] [--offline] [-q]
  *
  * We do not develop in the Arduino IDE, so a new release of its core can go unnoticed - and firmware
  * built with it is refused by the flasher until its bootloader is shipped. Three things are checked:
@@ -12,38 +12,37 @@
  *      shipped for its IDF release (ignoring the build date) - and the newest installed one has an entry
  *   3. no two entries share an IDF release, because the flasher picks by release and could not tell
  *      them apart
- * --update brings an out-of-date toolchain up to the latest first: arduino-cli for the Arduino core,
- * and for PlatformIO the same pioarduino "stable" zip the demo's platformio.ini names - not the
- * official espressif32, which lacks boards we need. Only within the major version installed: a new
- * major (3.x to 4.x) is a decision to move to, which needs its bootloader shipped first, so it is
- * reported and never installed. A toolchain that is not installed is skipped; --strict makes that a
+ * --update brings an out-of-date Arduino core up to the latest first, with arduino-cli. Only within
+ * the major version installed: a new major (3.x to 4.x) is a decision to move to, which needs its
+ * bootloader shipped first, so it is reported and never installed. pioarduino is never updated here:
+ * platformio.ini pins a tagged release, so a newer one is reported as a note, and moving to it is an
+ * edit to platformio.ini - after which the next build installs it and this checks its bootloader. A toolchain that is not installed is skipped; --strict makes that a
  * failure, for a release machine that should have both. --offline skips the check of what is latest.
  * -q prints only what is wrong or worth knowing. ESPTOOL overrides the esptool found in PlatformIO's
  * penv or on PATH.
  */
-import { readFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { homedir, platform, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createHash } from 'node:crypto';
 
 const strict = process.argv.includes('--strict');
 const offline = process.argv.includes('--offline');
 const quiet = process.argv.includes('-q') || process.argv.includes('--quiet');
-// --update brings all toolchains up to date; --update=arduino (or =pioarduino) only that one
-const updateArg = process.argv.find((a) => a.startsWith('--update'));
-const updates = (name) => !!updateArg && (!updateArg.includes('=') || name.toLowerCase().startsWith(updateArg.split('=')[1].toLowerCase()));
+// --update=arduino is still accepted, from when there was a choice of toolchain to update
+const update = process.argv.some((a) => a.startsWith('--update'));
 const base = new URL('../base/', import.meta.url);
 const boards = JSON.parse(readFileSync(new URL('boards.json', base), 'utf8'));
 const home = homedir();
 const arduinoRoot = platform() === 'darwin' ? join(home, 'Library/Arduino15') : join(home, '.arduino15');
-const PioPlatformUrl = 'https://github.com/pioarduino/platform-espressif32/releases/download/stable/platform-espressif32.zip';
+// arduino-cli on its own does not read the Arduino IDE's config, which is where the board manager URL
+// for the ESP32 core is - so without this, update-index never refreshes the ESP32 index, and install
+// cannot find any core newer than the IDE last saw
+const arduinoCli = (args) => {
+  const ideConfig = join(home, '.arduinoIDE/arduino-cli.yaml');
+  return run('arduino-cli', existsSync(ideConfig) ? ['--config-file', ideConfig, ...args] : args);
+};
 const pioPackages = join(home, '.platformio/packages');
-// PlatformIO keeps every download under the SHA-1 of its URL, and renews the entry each time it is
-// used, so a URL used at least monthly is never fetched again. For a moving URL like "stable" that
-// means reinstalling hands back whatever it pointed at the first time - so update removes it first.
-const pioDownloadCache = join(process.env.PLATFORMIO_CACHE_DIR || join(home, '.platformio/.cache'), 'downloads',
-  createHash('sha1').update(PioPlatformUrl).digest('hex'));
 const esptool = process.env.ESPTOOL
   || [join(home, '.platformio/penv/bin/esptool')].find(existsSync) || 'esptool';
 
@@ -62,18 +61,8 @@ const TOOLCHAINS = {
       return version && existsSync(elf) ? [{ version, elf }] : [];
     },
     coreVersions: () => [(read(join(pioPackages, 'framework-arduinoespressif32/package.json')) || {}).version].filter(Boolean),
-    // pio sees a URL as an unchanging version ("already installed", "already up-to-date"), so a newer
-    // "stable" needs the platform removed first. Its frameworks otherwise wait for the first build.
-    // want is not passed on: "stable" is the only URL there is, and checkLatest has already made sure
-    // it is the core wanted
-    update: () => {
-      rmSync(pioDownloadCache, { force: true });
-      if (!run('pio', ['pkg', 'uninstall', '--global', '--platform', PioPlatformUrl])) return false;
-      if (!run('pio', ['pkg', 'install', '--global', '--platform', PioPlatformUrl])) return false;
-      const platform = read(join(home, '.platformio/platforms/espressif32/platform.json'));
-      const urls = ['framework-arduinoespressif32', 'framework-arduinoespressif32-libs'].map((n) => platform.packages[n].version);
-      return urls.every((url) => run('pio', ['pkg', 'install', '--global', '--tool', url]));
-    },
+    // No update: platformio.ini pins the release, so moving to a newer one is an edit there
+    pinned: true,
   },
   'Arduino IDE': {
     installed: (chip, variant) => {
@@ -88,7 +77,7 @@ const TOOLCHAINS = {
       return existsSync(dir) ? readdirSync(dir).filter((v) => /^\d/.test(v)).sort(byVersion) : [];
     },
     // install of the version wanted, not upgrade - upgrade would go to the newest, whatever its major
-    update: (want) => run('arduino-cli', ['core', 'update-index']) && run('arduino-cli', ['core', 'install', `esp32:esp32@${want}`]),
+    update: (want) => arduinoCli(['core', 'update-index']) && arduinoCli(['core', 'install', `esp32:esp32@${want}`]),
   },
 };
 function run(command, args) {
@@ -115,15 +104,16 @@ const github = async (path) => {
   if (!res.ok) throw new Error(`GitHub ${res.status}`);
   return res.json();
 };
-// The cores each toolchain could install now, as a list. Our pioarduino URL is a moving "stable"
-// release whose body says which one core it carries; Arduino's package index lists every release.
+// The released cores of each toolchain, as a list: pioarduino's from its release titles ("Arduino
+// Release v3.3.12 based on ESP-IDF v5.5.5" - release candidates have -RC in the version, so are left
+// out), Arduino's from its package index.
 async function latestCores() {
-  const stable = /core (\d+\.\d+\.\d+)/.exec((await github('releases/tags/stable')).body || '');
+  const pio = (await github('releases?per_page=50')).map((r) => /^Arduino (?:Release )?v(\d+\.\d+\.\d+) /.exec(r.name || '')).filter(Boolean).map((m) => m[1]);
   const index = await (await fetch('https://espressif.github.io/arduino-esp32/package_esp32_index.json', { signal: AbortSignal.timeout(30000) })).json();
   const arduino = index.packages[0].platforms.filter((p) => p.architecture === 'esp32' && /^\d+\.\d+\.\d+$/.test(p.version))
     .map((p) => p.version);
-  if (!stable) throw new Error('cannot read the core from the pioarduino "stable" release');
-  return { pioarduino: [stable[1]], 'Arduino IDE': arduino };
+  if (!pio.length) throw new Error('cannot read the cores from the pioarduino release titles');
+  return { pioarduino: pio, 'Arduino IDE': arduino };
 }
 // pioarduino's release titles name the IDF: "Arduino Release v3.3.12 based on ESP-IDF v5.5.5". Both
 // projects use the same core numbers, so this serves Arduino's too.
@@ -148,12 +138,16 @@ async function checkLatest() {
       console.log(`note  ${name} ${newestOfAll} is out - a new major version, so not installed. Moving to it means shipping its bootloader first.`);
     }
     const want = all.filter((v) => major(v) === installedMajor).pop();
-    if (!want) {
-      // pioarduino's "stable" is the only URL we install from, so once it has moved on to a new
-      // major there is nothing in the current one to update to
+    if (t.pinned) {
+      // Being behind is not a problem for a pinned toolchain - everybody building the examples gets
+      // the pinned one, whose bootloader is checked below - but worth knowing
+      if (want && byVersion(have[have.length - 1], want) < 0) {
+        console.log(`note  ${name} is pinned at ${have[have.length - 1]} in platformio.ini; ${want} is out`);
+      }
+    } else if (!want) {
       say(null, `${name}: its latest is ${newestOfAll}, so there is no newer ${installedMajor}.x to update to`);
     } else {
-      if (byVersion(have[have.length - 1], want) < 0 && updates(name) && t.update(want)) have = t.coreVersions();
+      if (byVersion(have[have.length - 1], want) < 0 && update && t.update(want)) have = t.coreVersions();
       const newest = have[have.length - 1];
       const current = byVersion(newest, want) >= 0;
       say(current, `${name} installed is ${newest}, latest ${installedMajor}.x is ${want}${current ? '' : ' - run with --update'}`);

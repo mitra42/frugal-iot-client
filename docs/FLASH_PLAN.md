@@ -789,7 +789,8 @@ board) while failing in Chrome, which is the quickest way to tell a library faul
 
 A bootloader from another IDF release than the app is what broke LittleFS (or so it looked — see the
 variant note under "The bootloader must come from the same framework"). So there is one bootloader
-per IDF release for C3, S2 and S3 (now only `v5.5.5`), and the flasher **reads the release out of the
+per IDF release for C3, S2 and S3 (now `v5.5.5`, for PlatformIO's pinned core 3.3.12, and `v5.5.6`,
+for the Arduino IDE's 3.3.13), and the flasher **reads the release out of the
 app image** to choose: every ESP-IDF app carries an `esp_app_desc_t` at `0x20` (magic `0xABCD5432`)
 with `version`, `project_name`, `time`, `date` and `idf_ver`.
 
@@ -806,24 +807,26 @@ S2 and S3 bootloaders could not be re-checked once PlatformIO had updated, and t
 the wrong variant. Firmware still on v5.5.4 can be updated app-only, but is refused when provisioning.
 
 Provisioning with the v5.5.5 bootloader is confirmed on a C3, an S2 and an S3 with PlatformIO builds.
-An Arduino-IDE build has not been provisioned (see "Open questions").
+An Arduino-IDE build has not been provisioned (see "Open questions"). The `v5.5.6` bootloaders (Dec
+2026, from the Arduino IDE's 3.3.13 libs, built with the recipe above) match what check:bootloaders
+rebuilds, but have not been on a board.
 
 **Release check:** `npm run check:bootloaders`, run by frugal-iot-demo's `scripts/release.zsh` (stage 1,
 with `--update`; `--no-fetch` there makes it `--offline`). We do not develop in the Arduino IDE, so a
 new core can go unnoticed — and firmware built with it is refused until its bootloader is shipped. It
-finds what each toolchain would install now — the Arduino core from its package index, and for
-PlatformIO the core named in the body of pioarduino's moving `stable` release, which is the zip
-`platformio.ini` installs (not the official `espressif32`, which lacks boards we need) — and checks
-that the IDF it is built on (from pioarduino's release titles) has a bootloader here. `--update`
-brings an out-of-date toolchain up first, within the major version installed
-(`arduino-cli core install esp32:esp32@<newest of that major>`; for pioarduino an uninstall and
-reinstall of the zip, plus its two framework packages, because `pio` treats a URL as an unchanging
-version and reports it up to date — and with the zip's entry deleted from `pio`'s download cache
-first, which is keyed on the URL alone and would otherwise hand back the old `stable` for ever).
-A new major version (3.x to 4.x) is reported as a `note` and neither installed nor checked: moving to
-it is a decision, and needs its bootloader shipped first. Once pioarduino's `stable` has moved to a new
-major there is nothing in the current one it can update to, so that is a `skip`.
-`--update=arduino` does only that one. `-q` prints only what is wrong or worth knowing. Then each installed toolchain's bootloader, rebuilt from its
+finds the released cores of each toolchain — the Arduino core from its package index, and pioarduino's
+from its release titles — and checks that the IDF the newest Arduino core of the installed major is
+built on (from pioarduino's release titles, which use the same core numbers) has a bootloader here.
+`--update` brings an out-of-date Arduino core up first, within the major version installed
+(`arduino-cli core install esp32:esp32@<newest of that major>` — not `core upgrade`, which would cross
+a major — run with `--config-file ~/.arduinoIDE/arduino-cli.yaml`, because plain `arduino-cli` does not
+read the IDE's config, which is where the ESP32 board manager URL is, and so never sees a new core). A new major version (3.x to 4.x) of either toolchain is reported as a `note` and neither
+installed nor checked: moving to it is a decision, and needs its bootloader shipped first.
+pioarduino is never updated by the check: `platformio.ini` pins a tagged release (e.g.
+`releases/download/55.03.312/platform-espressif32.zip`), not the moving `stable`, so a newer release is
+a `note`, and moving to it is an edit to `platformio.ini`. (`stable` cannot be relied on at all: `pio`
+caches a download under its URL alone and renews the entry on every use, so it keeps handing back
+whatever `stable` was the first time.) `-q` prints only what is wrong or worth knowing. Then each installed toolchain's bootloader, rebuilt from its
 `qio_80m` ELF, must match the one shipped for its IDF release (the build date and trailing checksum
 are ignored — two builds of one release differ only there), the newest installed must have an entry
 at all, and no two entries may share a release. A toolchain not installed is skipped (`--strict`
@@ -985,18 +988,18 @@ stock tables, but provisioning with them is untested on real hardware. An unlist
 6. Reset the board: the second boot mounts LittleFS with no format.
 7. Repeat with a 16 MB board if one turns up.
 
-### An Arduino-IDE build, IDF v5.5.5
+### An Arduino-IDE build, IDF v5.5.6
 
-Provisioned on a C3, the flasher should accept it and write the same v5.5.5 bootloader.
-`npm run check:bootloaders` already shows that the bootloader rebuilt from the Arduino IDE's 3.3.12
+Provisioned on a C3, the flasher should accept it and write the v5.5.6 bootloader.
+`npm run check:bootloaders` already shows that the bootloader rebuilt from the Arduino IDE's 3.3.13
 core matches the shipped one for all three chips, so what remains is trying it on a board.
 
-1. In the Arduino IDE with the esp32 core at 3.3.12 (IDF v5.5.5), choose **LOLIN C3 Pico** and build
+1. In the Arduino IDE with the esp32 core at 3.3.13 (IDF v5.5.6), choose **LOLIN C3 Pico** and build
    the frugal-iot sketch with **Sketch → Export Compiled Binary**. Use the app image
    `build/esp32.esp32.lolin_c3_pico/frugal-iot.ino.bin`, not `.merged.bin` or `.bootloader.bin`.
-2. Choose it in the flasher. **Look for:** `Built with ESP-IDF v5.5.5`.
+2. Choose it in the flasher. **Look for:** `Built with ESP-IDF v5.5.6`.
 3. Connect the C3 and click **Provision instead**, then **Erase and flash**.
-4. **Look for:** `Bootloader: ESP-IDF v5.5.5 (core 3.3.12)`, and the write completing.
+4. **Look for:** `Bootloader: ESP-IDF v5.5.6 (core 3.3.13)`, and the write completing.
 5. Set the monitor speed to **115200**, since an Arduino-IDE build prints at that rate, and watch the
    first boot. LittleFS should format and mount as in the previous section.
 6. If LittleFS reports `Corrupted dir pair` or `mount failed (-84)`, the bootloader does not suit this

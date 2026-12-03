@@ -724,7 +724,7 @@ describe('matching the app to the bootloader it would be provisioned with', () =
     const flash = flashFor(true);
     flash.state.app = {name: 'x.bin'};
     assert.throws(() => flash.bootloaderFor({idfVer: 'v5.3.2-282-gcfea4f7c98-dirty'}), /Update the Arduino IDE/);
-    assert.throws(() => flash.bootloaderFor({idfVer: 'v5.5.6'}), /newer than this flasher knows/);
+    assert.throws(() => flash.bootloaderFor({idfVer: 'v5.5.7'}), /newer than this flasher knows/);
     assert.throws(() => flash.bootloaderFor({idfVer: 'v5.10.0'}), /newer than this flasher knows/, 'compared as numbers, not text');
   });
 
