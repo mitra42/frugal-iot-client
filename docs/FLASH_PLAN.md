@@ -815,8 +815,15 @@ finds what each toolchain would install now — the Arduino core from its packag
 PlatformIO the core named in the body of pioarduino's moving `stable` release, which is the zip
 `platformio.ini` installs (not the official `espressif32`, which lacks boards we need) — and checks
 that the IDF it is built on (from pioarduino's release titles) has a bootloader here. `--update`
-brings an out-of-date toolchain up first (`arduino-cli core upgrade`; for pioarduino an uninstall and reinstall of the zip, plus its two framework packages, because `pio` treats a URL as an unchanging version and reports it up to date);
-`--update=arduino` does only that one. Then each installed toolchain's bootloader, rebuilt from its
+brings an out-of-date toolchain up first, within the major version installed
+(`arduino-cli core install esp32:esp32@<newest of that major>`; for pioarduino an uninstall and
+reinstall of the zip, plus its two framework packages, because `pio` treats a URL as an unchanging
+version and reports it up to date — and with the zip's entry deleted from `pio`'s download cache
+first, which is keyed on the URL alone and would otherwise hand back the old `stable` for ever).
+A new major version (3.x to 4.x) is reported as a `note` and neither installed nor checked: moving to
+it is a decision, and needs its bootloader shipped first. Once pioarduino's `stable` has moved to a new
+major there is nothing in the current one it can update to, so that is a `skip`.
+`--update=arduino` does only that one. `-q` prints only what is wrong or worth knowing. Then each installed toolchain's bootloader, rebuilt from its
 `qio_80m` ELF, must match the one shipped for its IDF release (the build date and trailing checksum
 are ignored — two builds of one release differ only there), the newest installed must have an entry
 at all, and no two entries may share a release. A toolchain not installed is skipped (`--strict`
