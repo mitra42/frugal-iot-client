@@ -1977,6 +1977,16 @@ function nodeId2OrgProject(nodeid) {
   }
   return [null, null];
 }
+// The organization and project last opened in this browser, so a bare /dashboard/ returns to it. Per device,
+// like the card layout; checked against this login's config on the way back in, so another user is unaffected.
+const LastPlaceKey = 'frugaliot:lastplace';
+function lastPlaceLoad() {
+  try { return JSON.parse(localStorage.getItem(LastPlaceKey)) || {}; } catch (e) { return {}; }
+}
+function lastPlaceSave(organization, project) {
+  try { localStorage.setItem(LastPlaceKey, JSON.stringify({ organization, project })); } catch (e) { XXX(`last place save: ${e.message}`); }
+}
+
 class MqttWrapper extends HTMLElementExtended {
   constructor() {
     super();
@@ -2002,6 +2012,7 @@ class MqttWrapper extends HTMLElementExtended {
       detail: { organization: this.state.organization },
     }));
     this.state.project = null;
+    lastPlaceSave(this.state.organization || null, null);
     this.dropOrganizationTree();
     if (this.state.projectEl) {
       this.removeChild(this.state.projectEl);
@@ -2088,6 +2099,7 @@ class MqttWrapper extends HTMLElementExtended {
     mt.initialize({ type: "text", twig });
     mt.subscribe();
     this.state.elements["project"] = mt; // Store MqttTopicProject directly
+    lastPlaceSave(this.state.organization, this.state.project);
     // So a page built around the wrapper knows a project now exists. topicschanged only fires once
     // a node arrives, which is too late for a project that has no devices yet.
     document.dispatchEvent(new CustomEvent('frugaliot:projectchanged', {
@@ -2193,11 +2205,23 @@ class MqttWrapper extends HTMLElementExtended {
           const org = this.state.pendingOrganization;
           this.state.pendingOrganization = null;
           this.setOrganization(org);
+        } else {
+          this.restoreLastPlace();
         }
       }
       this.renderAndReplace(); // TODO check, but should not need to renderAndReplace as render is (currently) fully static
     });
     //super.connectedCallback(); // Not doing as finishes with a re-render.
+  }
+  // Only when the URL and markup chose nothing. Through the selectors, so the organization dropdown
+  // stays on the page to switch away - presetting the attribute would leave only the project one.
+  restoreLastPlace() {
+    if (this.state.organization || this.state.project || this.state.node) { return; }
+    const { organization, project } = lastPlaceLoad();
+    const orgConfig = organization && server_config.organizations && server_config.organizations[organization];
+    if (!orgConfig) { return; }
+    this.setOrganization(organization);
+    if (project && orgConfig.projects && orgConfig.projects[project]) { this.setProject(project); }
   }
   // Public entry point for other components (e.g. mqtt-admin's shared organization dropdown) to drive
   // this wrapper's organization from outside, without waiting on its own connectedCallback race.

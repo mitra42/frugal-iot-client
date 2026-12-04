@@ -79,6 +79,61 @@ describe('only for READ on the whole organization', () => {
   });
 });
 
+describe('the last organization and project', () => {
+  // As connectedCallback does once /config.json has arrived, which a test cannot fetch
+  const startWrapper = () => {
+    const w = document.createElement('mqtt-wrapper');
+    w.appender();
+    w.state.ready = true;
+    w.restoreLastPlace();
+    return w;
+  };
+  const stop = (w) => { w.dropOrganizationTree(); core.mqtt_unsubscribe_organization('dev'); };
+
+  test('choosing a project remembers it, and a bare page returns to it', () => {
+    const first = startWrapper();
+    assert.equal(first.projectMt, undefined, 'nothing remembered yet');
+    first.setOrganization('dev');
+    first.setProject('lotus');
+    stop(first);
+    const w = startWrapper();
+    assert.equal(w.projectMt.twig, 'dev/lotus');
+    assert.equal(w.querySelector('#organizations').value, 'dev', 'the organization selector is still there to switch');
+    assert.equal(w.querySelector('#projects').value, 'lotus');
+    stop(w);
+  });
+
+  test('an organization alone is remembered without a project', () => {
+    startWrapper().setOrganization('dev');
+    const w = startWrapper();
+    assert.equal(w.state.organization, 'dev');
+    assert.equal(w.projectMt, undefined);
+    stop(w);
+  });
+
+  test('one this login cannot see is ignored', () => {
+    localStorage.setItem('frugaliot:lastplace', JSON.stringify({ organization: 'nosuch', project: 'lotus' }));
+    const w = startWrapper();
+    assert.equal(w.state.organization, undefined);
+    localStorage.setItem('frugaliot:lastplace', JSON.stringify({ organization: 'dev', project: 'nosuch' }));
+    const w2 = startWrapper();
+    assert.equal(w2.state.organization, 'dev');
+    assert.equal(w2.projectMt, undefined);
+    stop(w2);
+  });
+
+  test('the URL wins', () => {
+    localStorage.setItem('frugaliot:lastplace', JSON.stringify({ organization: 'dev', project: 'lotus' }));
+    const w = document.createElement('mqtt-wrapper');
+    w.setAttribute('organization', 'dev');
+    w.appender();
+    w.state.ready = true;
+    w.restoreLastPlace();
+    assert.equal(w.projectMt, undefined, 'an organization in the URL is not completed from memory');
+    stop(w);
+  });
+});
+
 describe('the organization tree', () => {
   test('locations from every project, GPS still winning', () => {
     const { organizationMt } = mock.runOrganization('located-organization');
