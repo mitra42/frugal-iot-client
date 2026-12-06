@@ -121,10 +121,20 @@ describe('the y axis fits its data, and a tap switches to the full range', () =>
 });
 
 describe('a gap is a silence longer than the series usually leaves', () => {
-  test('3x the median spacing', async () => {
+  test('a node reporting every 5 minutes: 15 minutes, so an outage still shows', async () => {
     const { gapThreshold } = await import('../graph.js');
     const minute = 60000;
-    assert.equal(gapThreshold([0, 5, 10, 15, 400].map((m) => m * minute)), 15 * minute);
+    const times = [...Array.from({ length: 20 }, (_, i) => i * 5), 95 + 360].map((m) => m * minute);
+    assert.equal(gapThreshold(times), 15 * minute);
+  });
+  test('hourly heartbeats with bursts between: the heartbeat is not a gap', async () => {
+    const { gapThreshold } = await import('../graph.js');
+    // dev/lotus/esp32-944104 aht20/temperature, 2026-12-03 12:00-18:00 UTC
+    const times = ['12:31:11', '12:32:28', '12:33:28', '13:32:12', '14:32:21', '14:33:08', '14:34:38', '14:35:08',
+      '14:35:38', '14:37:08', '14:38:38', '15:39:41', '16:39:49', '17:39:58', '17:40:46']
+      .map((t) => Date.parse(`2026-12-03T${t}Z`));
+    const gap = gapThreshold(times);
+    assert.ok(gap > 61.5 * 60000, `${gap / 60000} minutes would dash the hourly reports`);
   });
   test('never under a minute, and no gaps at all with fewer than two readings', async () => {
     const { gapThreshold } = await import('../graph.js');

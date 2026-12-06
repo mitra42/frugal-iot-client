@@ -510,8 +510,9 @@ const GAP_COLOR = 'rgb(0,0,0,0.2)';
 // A node with nothing new to say still reports about once a minute (MIN_REPORT_INTERVAL_MS in core.js)
 const MIN_GAP_MS = 60000;
 
-// Readings further apart than this are a gap: 3x the series' usual spacing, which a deep-sleeping node
-// and one reporting every few seconds both need, and no fixed time suits
+// Readings further apart than this are a gap: 3x the node's usual spacing between reports, as the 90th
+// percentile - a node reporting on change sends bursts seconds apart between hourly heartbeats, so most
+// spacings are short and the median would call every heartbeat a gap; outages are long but few
 function gapThreshold(times) {
   const diffs = [];
   for (let i = 1; i < times.length; i++) {
@@ -520,7 +521,7 @@ function gapThreshold(times) {
   }
   if (!diffs.length) return Infinity;
   diffs.sort((a, b) => a - b);
-  return Math.max(3 * diffs[Math.floor(diffs.length / 2)], MIN_GAP_MS);
+  return Math.max(3 * diffs[Math.floor(0.9 * (diffs.length - 1))], MIN_GAP_MS);
 }
 
 // dataset.gapMs if set (a bucketed line), else gapThreshold of its points - recomputed only when the count changes

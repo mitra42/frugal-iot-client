@@ -103,7 +103,9 @@ buckets), drawn as a mean line with a min/max band, live MQTT readings appending
 band, bucket and gap drawing moved from `graphpage.js` into `graph.js` so both use it.
 
 **G-5 Gaps inside a day.** One rule for both charts: break the line where readings are more than
-**3× the series' own typical spacing** apart (the median gap of that series), floored at
+**3× the series' own typical spacing** apart (the 90th percentile of its spacings - *revised after
+trying it:* the median was a burst's 90 s on a node reporting on change with an hourly heartbeat, so every
+heartbeat was drawn as a gap), floored at
 `MIN_REPORT_INTERVAL_MS`; a bucketed series keeps 1.5 buckets. Drawn the same on both: the grey
 dashed line the dashboard already uses, so a gap is seen as a gap rather than as missing ink.
 `withGaps` moves to `graph.js` and the dashboard runs its data through it when history is loaded
