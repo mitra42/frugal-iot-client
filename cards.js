@@ -381,6 +381,16 @@ class MqttDeviceCard extends HTMLElementExtendedMinimum {
     const battery = nodeMt.battery;
     const wifi = health && [health.topics.wifibars, health.topics.wifissid]
       .map((mt) => mt && mt.formatted).filter(Boolean).join(' ');
+    // How it reaches the broker - "ESP-NOW esp32-e04075 (cost 3, 2 hops)" - from the network routing
+    // leaves (frugal_iot/uplink, cost, hops). Firmware before them publishes none, and shows no line.
+    const uplinkMt = fi && fi.topics.uplink;
+    const costMt = fi && fi.topics.cost;
+    const hopsMt = fi && fi.topics.hops;
+    const route = [costMt && costMt.formatted && `cost ${costMt.formatted}`,
+      hopsMt && hopsMt.formatted && `${hopsMt.formatted} ${(hopsMt.formatted === '1') ? 'hop' : 'hops'}`]
+      .filter(Boolean).join(', ');
+    const uplink = uplinkMt && uplinkMt.formatted
+      ? (route ? `${uplinkMt.formatted} (${route})` : uplinkMt.formatted) : null;
     return this.section('Device', [
       fi && fi.topics.name ? this.field('Name', this.widgetForTopic(fi.topics.name, '')) : null,
       fi && fi.topics.description ? this.field('Description', this.widgetForTopic(fi.topics.description, '')) : null,
@@ -391,6 +401,7 @@ class MqttDeviceCard extends HTMLElementExtendedMinimum {
       this.field('Last seen', this.ageText),
       battery ? this.field('Battery', `${battery.mt.formatted} (${battery.percent}%)`) : null,
       wifi ? this.field('WiFi', wifi) : null,
+      uplink ? this.field('Uplink', uplink) : null,
       ota && ota.topics.key ? this.field('OTA Key', ota.topics.key.state.value) : null,
     ]);
   }
