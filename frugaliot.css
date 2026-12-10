@@ -536,6 +536,24 @@ body:has(mqtt-dashboard) {
 /* By position, not by element name: Info is not an mqtt-admin, so hiding by name left it open */
 .fi-admincard:not(.fi-admincard--open) > *:not(.fi-admincard__head) { display: none; }
 .fi-admincard mqtt-admin { display: block; padding: 0 14px 14px; }
+
+/* The Network card: each device under the one it reaches the broker through. Scrolls sideways
+   rather than shrinking, so a wide mesh stays readable on a phone. */
+.fi-networkcard { padding: 0 14px 14px; overflow-x: auto; }
+.fi-network__svg { display: block; font-family: inherit; }
+.fi-network__node rect { fill: var(--fi-card-bg); stroke: var(--fi-live); stroke-width: 1.5; }
+.fi-network__node--stale rect { stroke: var(--fi-stale); }
+.fi-network__node--offline rect, .fi-network__node--never rect { stroke: var(--fi-offline); stroke-dasharray: 4 3; }
+.fi-network__node--offline text, .fi-network__node--never text { fill: var(--fi-offline); }
+.fi-network__node--broker rect, .fi-network__node--external rect { fill: var(--fi-page-bg); stroke: var(--fi-border); }
+.fi-network__node--loop rect { stroke: #c0392b; }
+.fi-network__label { font-size: 13px; font-weight: 600; fill: var(--fi-text); }
+.fi-network__route { font-size: 11px; fill: var(--fi-muted); }
+.fi-network__edge { stroke: var(--fi-muted); stroke-width: 1.5; }
+.fi-network__edge--loramesher { stroke-dasharray: 6 3; }
+.fi-network__edge--espnow { stroke-dasharray: 2 3; }
+.fi-network__link { font-size: 11px; fill: var(--fi-muted); paint-order: stroke; stroke: var(--fi-card-bg); stroke-width: 4px; }
+.fi-network__empty { color: var(--fi-muted); }
 .fi-admincard select, .fi-admincard input { max-width: 100%; }
 
 /* The card page sizes its own text, so none of the phone-width bumps above apply inside it - they

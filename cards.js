@@ -25,6 +25,7 @@ if (!('renderRoot' in HTMLElementExtendedMinimum.prototype)) {
     + 'reload ignoring the cache.');
 }
 import { el, getString, hasCapability, ImagesUrl, isEditableTarget, relativeTime, server_config, XXX } from './core.js';
+import { renderNetwork } from './network.js';
 import './map.js';  // mqtt-map: small; the Leaflet it needs is not fetched until a map is opened
 
 // Shape as well as colour, so status survives sunlight and colour blindness
@@ -831,6 +832,8 @@ const ADMIN_CARDS = [
   // looking at the project, and the natural home for more of the same later - bridge status and so
   // on. It also means the project's back is never empty, so the gear is always offered.
   { section: 'info',  title: 'Info',            capability: null, own: true },
+  // How each device reaches the broker, as a tree - anyone who can see the devices can see this
+  { section: 'network', title: 'Network',       capability: null, own: true },
   // The list is for anyone who can push firmware or flash it; uploading and deleting are OTAUPDATE's.
   { section: 'ota',   title: 'OTA',             capability: ['OTAUPDATE', 'OTAFLASH'] },
   { section: 'otaupload', title: 'OTA Upload',  capability: 'OTAUPDATE' },
@@ -864,13 +867,19 @@ class MqttProjectBack extends HTMLElementExtendedMinimum {
     this.state.elements = {};
     this.state.open = {};
     this.onFlashFile = this.onFlashFile.bind(this);
+    this.onRouteChanged = this.onRouteChanged.bind(this);
   }
   connectedCallback() {
     super.connectedCallback();
     document.addEventListener('frugaliot:flashfile', this.onFlashFile);
+    document.addEventListener('frugaliot:groupchanged', this.onRouteChanged);
+    document.addEventListener('frugaliot:topicschanged', this.onRouteChanged);
   }
   disconnectedCallback() {
     document.removeEventListener('frugaliot:flashfile', this.onFlashFile);
+    document.removeEventListener('frugaliot:groupchanged', this.onRouteChanged);
+    document.removeEventListener('frugaliot:topicschanged', this.onRouteChanged);
+    clearTimeout(this.state.redrawPending);
     if (super.disconnectedCallback) super.disconnectedCallback();
   }
 
@@ -895,9 +904,27 @@ class MqttProjectBack extends HTMLElementExtendedMinimum {
     const spec = ADMIN_CARDS.find((c) => c.section === section);
     if (open && !card.querySelector('mqtt-admin, .fi-infocard')) {
       // Info is ours; everything else is a section of the existing admin element, not redesigned (D-30)
-      card.append(spec.own ? this.renderInfo() : el('mqtt-admin', { section, org: this.state.organization, project: this.getAttribute('project') || undefined }));
+      card.append(spec.own ? this.renderOwn(section) : el('mqtt-admin', { section, org: this.state.organization, project: this.getAttribute('project') || undefined }));
     }
     card.classList.toggle('fi-admincard--open', open);
+  }
+
+  get projectMt() { return this.mt; }
+  renderOwn(section) {
+    return (section === 'network') ? (this.state.elements.network = this.renderNetworkCard()) : this.renderInfo();
+  }
+  renderNetworkCard() {
+    return el('div', { class: 'fi-networkcard' }, [renderNetwork(this.projectMt)]);
+  }
+  // Redrawn when a device's uplink, cost or hops changes - at most twice a second, as they come in bursts
+  onRouteChanged(e) {
+    const groupId = e && e.detail && e.detail.groupId;
+    if ((groupId && (groupId !== 'frugal_iot')) || !this.state.open.network || this.state.redrawPending) return;
+    this.state.redrawPending = setTimeout(() => {
+      this.state.redrawPending = null;
+      const card = this.state.elements.network;
+      if (card) card.replaceChildren(renderNetwork(this.projectMt));
+    }, 500);
   }
 
   // Where the connection details went when they left the header: wanted once, not in the corner of
@@ -1110,7 +1137,9 @@ class MqttDashboard extends HTMLElementExtendedMinimum {
 
   renderBody() {
     if (this.state.mode === 'back') {
-      return el('mqtt-projectback', { organization: this.state.organization, project: this.projectMt && this.projectMt.project });
+      const back = el('mqtt-projectback', { organization: this.state.organization, project: this.projectMt && this.projectMt.project });
+      back.mt = this.projectMt; // For the Network card's tree
+      return back;
     }
     if (!this.projectMt) {
       return this.emptyState('Choose a project to see its devices');

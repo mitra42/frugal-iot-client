@@ -85,6 +85,10 @@
                           <select>
                             <option value="">
                               "Unused"
+                            <option value="dev/lotus/esp8266-fb94bb/frugal_iot/cost">
+                              "Greenhouse North:Greenhouse North:Route Cost"
+                            <option value="dev/lotus/esp8266-fb94bb/frugal_iot/hops">
+                              "Greenhouse North:Greenhouse North:Hops"
                             <option value="dev/lotus/esp8266-fb94bb/battery/battery">
                               "Greenhouse North:Battery:Voltage"
                             <option value="dev/lotus/esp8266-fb94bb/health/wifibars">

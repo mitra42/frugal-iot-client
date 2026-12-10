@@ -518,6 +518,15 @@
      },
      {
       "leaf": "lastseen"
+     },
+     {
+      "leaf": "uplink"
+     },
+     {
+      "leaf": "cost"
+     },
+     {
+      "leaf": "hops"
      }
     ]
    },
@@ -986,6 +995,14 @@
      }
     ]
    },
+   "seq": {
+    "name": "Sequence",
+    "topics": [
+     {
+      "leaf": "seq"
+     }
+    ]
+   },
    "sht": {
     "name": "SHT",
     "topics": [
@@ -1292,6 +1309,21 @@
      "significantvalue": 1
     }
    },
+   "cost": {
+    "leaf": "cost",
+    "name": "Route Cost",
+    "type": "int",
+    "log": true,
+    "display": "text",
+    "min": 0,
+    "max": 255,
+    "color": "#0000ff",
+    "rw": "r",
+    "duplicates": {
+     "significantdate": 86400000,
+     "significantvalue": 1
+    }
+   },
    "course": {
     "leaf": "course",
     "name": "Course",
@@ -1417,6 +1449,21 @@
     },
     "rw": "r",
     "graphable": false
+   },
+   "hops": {
+    "leaf": "hops",
+    "name": "Hops",
+    "type": "int",
+    "log": true,
+    "display": "text",
+    "min": 0,
+    "max": 255,
+    "color": "#0000ff",
+    "rw": "r",
+    "duplicates": {
+     "significantdate": 86400000,
+     "significantvalue": 1
+    }
    },
    "humidity": {
     "leaf": "humidity",
@@ -1832,6 +1879,22 @@
     "rw": "w",
     "retain": true
    },
+   "seq": {
+    "leaf": "seq",
+    "name": "Sequence",
+    "type": "int",
+    "display": "text",
+    "min": 0,
+    "max": 1000000,
+    "color": "#000000",
+    "rw": "r",
+    "graphable": true,
+    "log": true,
+    "duplicates": {
+     "significantdate": 900000,
+     "significantvalue": 1
+    }
+   },
    "shunt": {
     "leaf": "shunt",
     "name": "Shunt Voltage",
@@ -1986,6 +2049,14 @@
     },
     "graphable": true,
     "calibrate": true
+   },
+   "uplink": {
+    "leaf": "uplink",
+    "name": "Uplink",
+    "type": "text",
+    "log": false,
+    "display": "text",
+    "rw": "r"
    },
    "utc_time": {
     "leaf": "utc_time",

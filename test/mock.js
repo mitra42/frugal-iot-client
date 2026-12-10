@@ -208,6 +208,29 @@ export const scenarios = {
     },
   },
 
+  'routed-network': {
+    // Network routing: the hardware chain of 2026-12-10 - a gateway on MQTT, a LoRa node below it,
+    // a C3 below that over mDNS, an ESP-NOW leaf below the C3 - plus a second MQTT node, a node
+    // under a relay that is not in this project, one with no route, and a stale pair pointing at
+    // each other (retained values from before a move).
+    title: 'Devices routed through each other, for the Network card',
+    messages: () => {
+      const route = (uplink, cost, hops) => ({ 'frugal_iot/uplink': uplink, 'frugal_iot/cost': cost, 'frugal_iot/hops': hops });
+      return [
+        ...device('esp32-e04075', 'Gateway A', route('MQTT frugaliot.naturalinnovation.org', '1', '1')),
+        ...device('esp32-60f075', 'LoRa D', route('LoRaMesher esp32-e04075', '11', '2')),
+        ...device('esp32-3c7ab8', 'C3 peer', route('mDNS esp32-60f075', '12', '3')),
+        ...device('esp32-leaf01', 'Leaf', route('ESP-NOW esp32-3c7ab8', '14', '4')),
+        ...device('esp32-office', 'Office', route('MQTT frugaliot.naturalinnovation.org', '1', '1')),
+        ...device('esp32-stray1', 'Stray', route('ESP-NOW esp32-elsewhere', '3', '2')),
+        ...device('esp32-alone1', 'Alone', route('none', '255', '0')),
+        ...device('esp32-loopa1', 'Loop A', route('ESP-NOW esp32-loopb1', '5', '3')),
+        ...device('esp32-loopb1', 'Loop B', route('ESP-NOW esp32-loopa1', '7', '4')),
+        ...device('esp8266-old01', 'Old firmware', SHT),
+      ];
+    },
+  },
+
   'located-organization': {
     // For the organization map: located-devices, and a second project some way off with its own pins.
     // Only the organization view shows the second project - a project page sees its own devices.

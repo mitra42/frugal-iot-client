@@ -71,54 +71,54 @@ describe('a permission naming an organization that is not in the config', () => 
 });
 
 describe('which admin cards a user gets', () => {
-  test('a reader gets Info, Grafana and OpenSearch, nothing else', () => {
-    // Info needs no capability: connection details are reference information, and having one card
+  test('a reader gets Info, Network, Grafana and OpenSearch, nothing else', () => {
+    // Info and Network need no capability: connection details are reference information, and having one card
     // that everyone gets is also what stops the project's back ever opening onto nothing
-    assert.deepEqual(cards.adminCardsFor('dev').map((c) => c.section), ['info', 'grafana', 'opensearch']);
+    assert.deepEqual(cards.adminCardsFor('dev').map((c) => c.section), ['info', 'network', 'grafana', 'opensearch']);
   });
 
   test('each capability brings its own card, and no others', () => {
     withCapabilities('READ', 'OTAUPDATE');
-    assert.deepEqual(cards.adminCardsFor('dev').map((c) => c.section), ['info', 'ota', 'otaupload', 'grafana', 'opensearch']);
+    assert.deepEqual(cards.adminCardsFor('dev').map((c) => c.section), ['info', 'network', 'ota', 'otaupload', 'grafana', 'opensearch']);
     withCapabilities('READ', 'OTAFLASH');
-    assert.deepEqual(cards.adminCardsFor('dev').map((c) => c.section), ['info', 'ota', 'flash', 'grafana', 'opensearch']);
+    assert.deepEqual(cards.adminCardsFor('dev').map((c) => c.section), ['info', 'network', 'ota', 'flash', 'grafana', 'opensearch']);
     withCapabilities('READ', 'ADMIN');
     assert.deepEqual(cards.adminCardsFor('dev').map((c) => c.section),
-      ['info', 'admin', 'projects', 'message', 'retained', 'nodes', 'bridges', 'grafana', 'opensearch', 'forwarders', 'api']);
+      ['info', 'network', 'admin', 'projects', 'message', 'retained', 'nodes', 'bridges', 'grafana', 'opensearch', 'forwarders', 'api']);
   });
 
   test('MCP brings the AI assistants card, next to Grafana', () => {
     withCapabilities('READ', 'MCP');
-    assert.deepEqual(cards.adminCardsFor('dev').map((c) => c.section), ['info', 'grafana', 'mcp', 'opensearch']);
+    assert.deepEqual(cards.adminCardsFor('dev').map((c) => c.section), ['info', 'network', 'grafana', 'mcp', 'opensearch']);
   });
 
   test('someone who can only read gets the Grafana card, because a token shows only what they can read', () => {
     withCapabilities('READ');
-    assert.deepEqual(cards.adminCardsFor('dev').map((c) => c.section), ['info', 'grafana', 'opensearch']);
+    assert.deepEqual(cards.adminCardsFor('dev').map((c) => c.section), ['info', 'network', 'grafana', 'opensearch']);
   });
 
   test('flashing and pushing an OTA binary are separate capabilities', () => {
     // Neither implies the other - more people will have OTAFLASH, because it needs the device in
     // your hand, where an OTA push reaches every device at once
     withCapabilities('OTAFLASH');
-    assert.deepEqual(cards.adminCardsFor('dev').map((c) => c.section), ['info', 'ota', 'flash']);
+    assert.deepEqual(cards.adminCardsFor('dev').map((c) => c.section), ['info', 'network', 'ota', 'flash']);
     withCapabilities('OTAUPDATE');
-    assert.deepEqual(cards.adminCardsFor('dev').map((c) => c.section), ['info', 'ota', 'otaupload']);
+    assert.deepEqual(cards.adminCardsFor('dev').map((c) => c.section), ['info', 'network', 'ota', 'otaupload']);
   });
 
   test('a capability on another organization does not count', () => {
     mock.loadConfig({ ...base, user: { id: 2, permissions: [{ org: 'other', capability: 'ADMIN' }] } });
-    assert.deepEqual(cards.adminCardsFor('dev').map((c) => c.section), ['info'], 'only the ungated one');
+    assert.deepEqual(cards.adminCardsFor('dev').map((c) => c.section), ['info', 'network'], 'only the ungated ones');
   });
 });
 
 describe('the project back', () => {
-  test('renders one card per permitted function, plus Info', () => {
+  test('renders one card per permitted function, plus Info and Network', () => {
     withCapabilities('READ', 'ADMIN');
     const back = document.createElement('mqtt-projectback');
     back.setAttribute('organization', 'dev');
     document.body.append(back);
-    assert.equal(back.querySelectorAll('.fi-admincard').length, 11);
+    assert.equal(back.querySelectorAll('.fi-admincard').length, 12);
     back.remove();
   });
 
@@ -174,12 +174,12 @@ describe('the project back', () => {
     back.remove();
   });
 
-  test('a reader gets Info and Grafana, and no admin cards', () => {
+  test('a reader gets Info, Network and Grafana, and no admin cards', () => {
     const back = document.createElement('mqtt-projectback');
     back.setAttribute('organization', 'dev');
     document.body.append(back);
     const titles = [...back.querySelectorAll('.fi-admincard__head')].map((h) => h.textContent);
-    assert.deepEqual(titles, ['Info', 'Grafana', 'OpenSearch']);
+    assert.deepEqual(titles, ['Info', 'Network', 'Grafana', 'OpenSearch']);
     back.remove();
   });
 

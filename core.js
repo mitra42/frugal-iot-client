@@ -1368,6 +1368,12 @@ class MqttTopicProject extends MqttTopic {
     return Object.values(this.nodes).filter((nodeMt) => nodeMt.location);
   }
   get locationBounds() { return locationBounds(this.locatedNodes); }
+  // The project's nodes as a tree, each under the node it goes up through - from each one's
+  // frugal_iot/uplink, "<link> <parent>", where for MQTT the parent is the broker's host name
+  // (NETWORK_ROUTING_PHASE3_PLAN.md section 4 in the firmware). Roots are the brokers, any parent
+  // that is not a node of this project, and nodes with no uplink. Retained values can be stale, so a
+  // parent chain that loops is cut where it would close.
+  get routeTree() { return routeTree(this.nodes); }
   // What config.json calls it, for anywhere a project is named beside one of its devices
   get usableName() {
     const config = server_config && server_config.organizations && server_config.organizations[this.organization];
@@ -1383,6 +1389,47 @@ function locationBounds(nodes) {
   const lats = locations.map((l) => l.lat);
   const lons = locations.map((l) => l.lon);
   return { south: Math.min(...lats), west: Math.min(...lons), north: Math.max(...lats), east: Math.max(...lons) };
+}
+
+// See MqttTopicProject.routeTree. Each entry is {id, label, kind, link, cost, hops, status, loop,
+// nodeMt, children}; kind is node, broker (an MQTT host), external (a parent not in this project) or
+// none. A node's link is the one it reaches its parent on.
+function routeTree(nodes) {
+  const entries = {};
+  const value = (mt) => (mt && (mt.state.value !== undefined) && (mt.state.value !== null)) ? mt.state.value : null;
+  Object.entries(nodes).forEach(([id, nodeMt]) => {
+    const fi = nodeMt.groups && nodeMt.groups.frugal_iot;
+    const topics = (fi && fi.topics) || {};
+    const uplink = String(value(topics.uplink) || '').trim();
+    const space = uplink.indexOf(' ');
+    const link = (space > 0) ? uplink.slice(0, space) : null;
+    entries[id] = {
+      id, nodeMt, kind: 'node', label: nodeMt.usableName || id, link,
+      parent: (space > 0) ? uplink.slice(space + 1).trim() : null,
+      cost: value(topics.cost), hops: value(topics.hops), status: nodeMt.status, loop: false, children: [],
+    };
+  });
+  const roots = [];
+  const outside = {};
+  const outsideEntry = (name, kind) => outside[name] || (outside[name] = { id: name, nodeMt: null, kind, label: name, children: [] });
+  const ids = Object.keys(entries);
+  Object.values(entries).forEach((e) => {
+    // In a loop if following parents comes back to it; bounded, as a loop elsewhere need not include it
+    let p = e.parent;
+    for (let i = 0; p && entries[p] && (p !== e.id) && (i < ids.length); i++) p = entries[p].parent;
+    e.loop = !!e.parent && (p === e.id);
+    if (!e.parent || e.loop) {
+      roots.push(e);
+    } else if (entries[e.parent]) {
+      entries[e.parent].children.push(e);
+    } else {
+      outsideEntry(e.parent, (e.link === 'MQTT') ? 'broker' : 'external').children.push(e);
+    }
+  });
+  const byLabel = (a, b) => String(a.label).localeCompare(String(b.label));
+  const sortDeep = (list) => { list.sort(byLabel); list.forEach((e) => sortDeep(e.children)); return list; };
+  const order = { broker: 0, external: 1, node: 2 };
+  return sortDeep([...Object.values(outside), ...roots]).sort((a, b) => (order[a.kind] - order[b.kind]) || byLabel(a, b));
 }
 
 /*
@@ -2290,6 +2337,7 @@ export {
   relativeTime,
   brokerHost,
   retainedPattern,
+  routeTree,
   SUMMARY_CHIP_LIMIT,
   SUMMARY_READINGS_PER_MODULE,
   server_config,

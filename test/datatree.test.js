@@ -459,3 +459,61 @@ describe('location', () => {
     core.setMqttClient(undefined);
   });
 });
+
+// The Network card's tree, from each node's frugal_iot/uplink - see MqttTopicProject.routeTree
+describe('the route tree', () => {
+  const tree = () => mock.runScenario('routed-network').projectMt.routeTree;
+  const find = (list, id) => {
+    for (const e of list) {
+      if (e.id === id) return e;
+      const f = find(e.children, id);
+      if (f) return f;
+    }
+    return null;
+  };
+
+  test('each node is under the node it goes up through, across links', () => {
+    const roots = tree();
+    const broker = find(roots, 'frugaliot.naturalinnovation.org');
+    assert.equal(broker.kind, 'broker');
+    assert.deepEqual(broker.children.map((e) => e.id), ['esp32-e04075', 'esp32-office']);
+    const gateway = find(roots, 'esp32-e04075');
+    assert.deepEqual(gateway.children.map((e) => [e.id, e.link]), [['esp32-60f075', 'LoRaMesher']]);
+    assert.deepEqual(find(roots, 'esp32-60f075').children.map((e) => [e.id, e.link]), [['esp32-3c7ab8', 'mDNS']]);
+    assert.deepEqual(find(roots, 'esp32-3c7ab8').children.map((e) => [e.id, e.link]), [['esp32-leaf01', 'ESP-NOW']]);
+  });
+
+  test('cost and hops come with each node', () => {
+    const leaf = find(tree(), 'esp32-leaf01');
+    assert.equal(Number(leaf.cost), 14);
+    assert.equal(Number(leaf.hops), 4);
+  });
+
+  test('a parent that is not a node of this project is shown, as itself', () => {
+    const outside = find(tree(), 'esp32-elsewhere');
+    assert.equal(outside.kind, 'external');
+    assert.deepEqual(outside.children.map((e) => e.id), ['esp32-stray1']);
+  });
+
+  test('a node with no uplink, or firmware that reports none, is a root of its own', () => {
+    const roots = tree();
+    assert.ok(roots.some((e) => e.id === 'esp32-alone1'));
+    const old = roots.find((e) => e.id === 'esp8266-old01');
+    assert.ok(old, 'old firmware is still shown');
+    assert.equal(old.cost, null);
+  });
+
+  test('a loop in stale values does not hang or hide the nodes in it', () => {
+    const roots = tree();
+    const loopers = roots.filter((e) => e.loop).map((e) => e.id).sort();
+    assert.deepEqual(loopers, ['esp32-loopa1', 'esp32-loopb1']);
+  });
+
+  test('every node appears exactly once', () => {
+    const ids = [];
+    const walk = (list) => list.forEach((e) => { if (e.kind === 'node') ids.push(e.id); walk(e.children); });
+    walk(tree());
+    assert.equal(ids.length, new Set(ids).size);
+    assert.equal(ids.length, 10);
+  });
+});
