@@ -142,7 +142,9 @@ async function checkLatest() {
       // Being behind is not a problem for a pinned toolchain - everybody building the examples gets
       // the pinned one, whose bootloader is checked below - but worth knowing
       if (want && byVersion(have[have.length - 1], want) < 0) {
-        console.log(`note  ${name} is pinned at ${have[have.length - 1]} in platformio.ini; ${want} is out`);
+        // have is what is installed in ~/.platformio/packages, which every project shares - so it is
+        // whatever the last project built pinned, not necessarily what the library's platformio.ini says
+        console.log(`note  ${name} installed is ${have[have.length - 1]} (from the last project built); ${want} is out - check what platformio.ini pins, then build once to install it`);
       }
     } else if (!want) {
       say(null, `${name}: its latest is ${newestOfAll}, so there is no newer ${installedMajor}.x to update to`);
