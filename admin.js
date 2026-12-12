@@ -1157,7 +1157,7 @@ class MqttAdmin extends HTMLElementExtended { // TODO-89 may depend on organizat
    * only a USB flash with a larger partition table fixes it - OTA cannot change it.
    */
   nodeOta(n) {
-    const when = (t) => (t ? new Date(t).toISOString().slice(0, 16).replace('T', ' ') : '');
+    const when = (t) => (t ? this.formatLastSeen(new Date(t).toISOString()) : ''); // Local time, as the rest of the page
     const updated = n.ota_updated_at ? ` - ${getString("updated")} ${when(n.ota_updated_at)}` : '';
     const texts = {
       current: `${getString("up to date")}${updated}`,
@@ -1227,7 +1227,7 @@ class MqttAdmin extends HTMLElementExtended { // TODO-89 may depend on organizat
             ? `${this.formatLastSeen(new Date(n.asked_at).toISOString())} from ${n.asked_from || '?'}` +
               `${n.asked_count > 1 ? ` (${n.asked_count}x)` : ''}` +
               `${n.asked_reason ? ` - ${this.nodeAskReasons()[n.asked_reason] || n.asked_reason}` : ''}`
-            : (n.enrolled_at ? new Date(n.enrolled_at).toISOString().slice(0, 10) : '')}),
+            : (n.enrolled_at ? this.formatLastSeen(new Date(n.enrolled_at).toISOString()).slice(0, 10) : '')}),
           el('td', {i8n: false, textContent: this.nodeOta(n),
             class: (n.ota_result === 'too_big') ? 'warning' : ''}),
           el('td', {}, [
@@ -2307,7 +2307,6 @@ class MqttAdmin extends HTMLElementExtended { // TODO-89 may depend on organizat
                this.state.elements.msg_topic = el('input', {id: 'msg_topic', name: 'topic', type: 'text', placeholder: 'Enter topic', required: true}),
              ]),
              el('div', {class: 'formgroup'}, [
-               el('label', {for: 'msg_value', textContent: "Value"}),
                el('label', {for: 'msg_value', textContent: "Value"}),
                this.state.elements.msg_value = el('input', {id: 'msg_value', name: 'value', type: 'text', placeholder: 'Enter value', required: true}),
              ]),
