@@ -350,7 +350,9 @@ class MqttText extends MqttTransmitter {
   renderValue(val) {
     // I think val should always be this.state.value, even when called in renderMaybeWired with wiredTopicValue
     //if (val != this.state.value) { XXX(["Mistaken assumption in MqttText.renderValue"])} // TODO-64
-    return this.state.elements.textValue = el('span',{class: "val", textContent: this.mt.formatted || val || "", i8n: false, /*onclick: this.onClick.bind(this)*/});
+    // pre-line: a "\n" in the text is a line break, as on the device - control_lcd_ht/message is the two
+    // lines of an LCD. Runs of spaces still collapse as usual
+    return this.state.elements.textValue = el('span',{class: "val", style: "white-space: pre-line;", textContent: this.mt.formatted || val || "", i8n: false, /*onclick: this.onClick.bind(this)*/});
   }
   render() {
     return this.renderMaybeWired("mqtt-text "+(this.mt && this.mt.twig && this.mt.twig.replaceAll('/','_') || ""));
