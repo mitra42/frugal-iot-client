@@ -1146,7 +1146,25 @@ class MqttAdmin extends HTMLElementExtended { // TODO-89 may depend on organizat
       failed:   { label: "Failed - approve", next: 'approved', hint: "Asked and was refused. Click to let it enrol." },
       approved: { label: "Approved",         next: 'denied',   hint: "Its next request will be accepted. Click to deny it." },
       denied:   { label: "Denied",           next: 'cleared',  hint: "Stopped, and its credential removed. Click to clear." },
+      // Known only from asking for firmware: it connects with a shared login, so there is nothing to
+      // approve or deny. It enrols by itself once it runs firmware that has an enrolment secret.
+      unenrolled: { label: "No - shared login", next: null,   hint: "Updates its firmware here, but has no broker credential of its own." },
     };
+  }
+  /*
+   * The node's last firmware update, from the server's node_ota table (lib/ota-status.js there).
+   * "Too big" is the one needing a person: the node's flash was partitioned for smaller images, and
+   * only a USB flash with a larger partition table fixes it - OTA cannot change it.
+   */
+  nodeOta(n) {
+    const when = (t) => (t ? new Date(t).toISOString().slice(0, 16).replace('T', ' ') : '');
+    const updated = n.ota_updated_at ? ` - ${getString("updated")} ${when(n.ota_updated_at)}` : '';
+    const texts = {
+      current: `${getString("up to date")}${updated}`,
+      sent:    `${getString("sent")} ${when(n.ota_changed_at)}${updated}`,
+      too_big: `${getString("TOO BIG")}: ${n.ota_size} > ${n.ota_free} - ${getString("reflash by USB")}`,
+    };
+    return n.ota_result ? (texts[n.ota_result] || n.ota_result) : '';
   }
   /*
    * Why the server turned a node away, in words rather than the wire code.
@@ -1188,7 +1206,7 @@ class MqttAdmin extends HTMLElementExtended { // TODO-89 may depend on organizat
       el('tr', {}, [
         el('th', {textContent: "Project"}), el('th', {textContent: "Node"}),
         el('th', {textContent: "Enrolled"}), el('th', {textContent: "Last asked"}),
-        el('th', {textContent: "Forget"}),
+        el('th', {textContent: "Firmware"}), el('th', {textContent: "Forget"}),
       ]),
       ...nodes.map((n) => {
         const st = states[n.state] || states.failed;
@@ -1196,8 +1214,10 @@ class MqttAdmin extends HTMLElementExtended { // TODO-89 may depend on organizat
           el('td', {i8n: false, textContent: n.project || ''}),
           el('td', {i8n: false, textContent: `${n.nodeid}${n.lora ? ' (LoRa)' : ''}`}),
           el('td', {}, [
-            el('span', {class: 'pseudolink', title: st.hint, textContent: st.label,
-              onclick: this.onNodeState.bind(this, n.project, n.nodeid, st.next)}),
+            st.next
+              ? el('span', {class: 'pseudolink', title: st.hint, textContent: st.label,
+                  onclick: this.onNodeState.bind(this, n.project, n.nodeid, st.next)})
+              : el('span', {title: st.hint, textContent: st.label}),
           ]),
           // Untrusted, and shown as such: an address and a time for the admin to recognise. The
           // reason is here too - without it every refusal looks the same, and the ones an admin can
@@ -1208,8 +1228,10 @@ class MqttAdmin extends HTMLElementExtended { // TODO-89 may depend on organizat
               `${n.asked_count > 1 ? ` (${n.asked_count}x)` : ''}` +
               `${n.asked_reason ? ` - ${this.nodeAskReasons()[n.asked_reason] || n.asked_reason}` : ''}`
             : (n.enrolled_at ? new Date(n.enrolled_at).toISOString().slice(0, 10) : '')}),
+          el('td', {i8n: false, textContent: this.nodeOta(n),
+            class: (n.ota_result === 'too_big') ? 'warning' : ''}),
           el('td', {}, [
-            n.enrolled_at
+            (n.enrolled_at || n.ota_result)
               ? el('span', {class: 'pseudolink', textContent: ' 🗑 ',
                   title: "Forget this node, so it is issued a new credential",
                   onclick: this.onNodeReset.bind(this, n.project, n.nodeid)})
