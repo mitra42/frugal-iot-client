@@ -48,7 +48,10 @@ const esptool = process.env.ESPTOOL
 
 const byVersion = (a, b) => a.localeCompare(b, undefined, { numeric: true });
 const major = (version) => version.split('.')[0];
-const idfVerIn = (bytes) => (/v5\.\d+\.\d+/.exec(Buffer.from(bytes).toString('latin1')) || [])[0];
+// The whole string, as the app image's descriptor carries it and flash.js compares it: pioarduino's
+// 3.3.13 libs are a build 436 commits past v5.5.6, "v5.5.6-436-ga45de8ccca1", and shortening that to
+// "v5.5.6" is what let a mis-tagged boards.json through (2026-12-12).
+const idfVerIn = (bytes) => (/v5\.\d+\.\d+(?:-\d+-g[0-9a-f]+)?(?:-dirty)?/.exec(Buffer.from(bytes).toString('latin1')) || [])[0];
 const read = (path) => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null);
 
 // Each toolchain: its name as boards.json spells it, the core version installed, and where each
@@ -126,6 +129,8 @@ async function checkLatest() {
   let latest;
   try { latest = await latestCores(); } catch (e) { say(null, `could not find the latest releases (${e.message})`); return; }
   const shippedIdf = Object.values(boards.bootloadersByChip).flat().map((b) => b.idfVer);
+  // A release title names the tag ("v5.5.6"); a shipped bootloader may be a build past it ("v5.5.6-436-g...")
+  const shippedFor = (idf) => shippedIdf.some((v) => v === idf || v.startsWith(`${idf}-`));
   for (const [name, t] of Object.entries(TOOLCHAINS)) {
     let have = t.coreVersions();
     if (!have.length) { say(null, `${name} is not installed`); continue; }
@@ -156,7 +161,7 @@ async function checkLatest() {
       let idf = null;
       try { idf = await idfForCore(want); } catch (e) { /* reported below */ }
       if (!idf) say(null, `${name} ${want}: cannot tell which ESP-IDF it is built on`);
-      else say(shippedIdf.includes(idf), `${name} ${want} is on ESP-IDF ${idf}: ${shippedIdf.includes(idf) ? 'a bootloader is shipped' : 'NO bootloader is shipped - firmware built with it is refused'}`);
+      else say(shippedFor(idf), `${name} ${want} is on ESP-IDF ${idf}: ${shippedFor(idf) ? 'a bootloader is shipped' : 'NO bootloader is shipped - firmware built with it is refused'}`);
     }
   }
 }

@@ -711,6 +711,8 @@ describe('matching the app to the bootloader it would be provisioned with', () =
     const flash = flashFor(true);
     flash.state.app = {name: 'x.bin'};
     assert.equal(flash.bootloaderFor({idfVer: 'v5.5.5'}).core, '3.3.12');
+    // pioarduino 3.3.13's libs are not a tagged IDF release, and the app carries the whole string
+    assert.equal(flash.bootloaderFor({idfVer: 'v5.5.6-436-ga45de8ccca1'}).core, '3.3.13');
     assert.throws(() => flash.bootloaderFor({idfVer: 'v5.5.4'}), /Update the Arduino IDE/, 'no longer shipped');
   });
 
