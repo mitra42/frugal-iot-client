@@ -635,7 +635,11 @@ class MqttTopic {
   initialize(o) {
     // topic, name, type, display, rw, min, max, color, options, node
     Object.keys(o).forEach((k) => {
-      if (!["leaf"].includes(k)) { // Dont override getters
+      // Not "retain" either: the schema has carried retain: true on description, name and the control*
+      // types since before set/ messages stopped being retained, and copying it here silently made
+      // those set/ publishes retained after all - found 2026-12-13 as retained set/frugal_iot/name and
+      // description on the broker. See this.retain in the constructor for why set/ is never retained.
+      if (!["leaf", "retain"].includes(k)) { // Dont override getters
         this[k] = o[k];
       }
     });
@@ -1972,7 +1976,9 @@ class MqttClient extends HTMLElementExtended {
         // message is Buffer
         // TODO - check whether topic is string or buffer.
         let msg = message.toString();
-        console.log("Received", topic, " ", msg);
+        // "(retained)" is the broker replaying its store on (re)subscribe - e.g. after a reconnect -
+        // not anything new from the node
+        console.log(packet && packet.retain ? "Received (retained)" : "Received", topic, " ", msg);
         // packet.retain distinguishes the broker replaying its retained store, on subscribe, from
         // the node actually publishing. MQTT 3.1.1 requires the flag be cleared on a delivery to an
         // already-established subscription, so it is exactly "this arrived because we just

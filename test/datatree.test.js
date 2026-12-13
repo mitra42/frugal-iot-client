@@ -517,3 +517,14 @@ describe('the route tree', () => {
     assert.equal(ids.length, 10);
   });
 });
+
+// set/ is published QoS 1, never retained - the schema's retain: true (description, name, control*)
+// used to be copied over that by initialize(), leaving retained set/ messages on the broker
+describe('set/ publishes are never retained', () => {
+  test('a schema retain: true does not reach the topic', () => {
+    const mt = new core.MqttTopic();
+    mt.initialize({ leaf: 'description', type: 'text', rw: 'w', retain: true });
+    assert.equal(mt.retain, false);
+    assert.equal(mt.qos, 1);
+  });
+});
