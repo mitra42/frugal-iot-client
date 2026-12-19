@@ -758,7 +758,7 @@ project-level, so it also earns a link from a device's back under ADVANCED (§3.
 ## 12. Out of scope for this design
 
 Named so they do not creep in: multi-project dashboards on one screen, per-user server-side layout
-sync, alerts/notifications, dark mode, historical CSV browsing beyond the existing graph panel,
+sync, alerts/notifications (since designed separately, in frugal-iot-server's `docs/NOTIFICATIONS_PLAN.md`), dark mode, historical CSV browsing beyond the existing graph panel,
 grouping cards into user-defined sections, and the flash/provisioning UI (`mqtt-flash`, already
 designed in `FLASH_PLAN.md`) beyond a link on the back's ADVANCED section.
 

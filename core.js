@@ -1368,6 +1368,23 @@ class MqttTopicProject extends MqttTopic {
     document.dispatchEvent(new CustomEvent('frugaliot:topicschanged', { detail: { project: this } }));
     return mt;
   }
+  // Notification rules, from the server's /api/notifications rather than MQTT: a rule is not a
+  // node's to hold (NOTIFICATIONS_PLAN.md N-6a). Each is as the server presents it - id, label,
+  // text, definition, topics, active, last_fired, may_edit...
+  get notifications() { return this._notifications || []; }
+  setNotifications(rules) {
+    this._notifications = Array.isArray(rules) ? rules : [];
+    document.dispatchEvent(new CustomEvent('frugaliot:notificationschanged', { detail: { projectMt: this } }));
+  }
+  async fetchNotifications() {
+    const q = new URLSearchParams({ org: this.organization, project: this.project });
+    try {
+      const res = await fetch(`/api/notifications?${q}`, { credentials: 'same-origin' });
+      if (res.ok) this.setNotifications(await res.json());
+    } catch (err) {
+      // A server without notifications, or no network: the cards show no rules
+    }
+  }
   get locatedNodes() {
     return Object.values(this.nodes).filter((nodeMt) => nodeMt.location);
   }
@@ -1663,6 +1680,29 @@ class MqttTopicNode extends MqttTopic {
   }
   get unrecognisedTopics() {
     return Object.entries(this.unrecognised || {}).map(([twig, value]) => ({ twig, value }));
+  }
+
+  // The project's notification rules that read any of this device's readings - a rule on two
+  // devices is on both their backs (NOTIFICATIONS_PLAN.md N-6)
+  get notifications() {
+    const prefix = `${this.topicPath}/`;
+    const all = (this.projectMt && this.projectMt.notifications) || [];
+    return all.filter((r) => (r.topics || []).some((t) => t.startsWith(prefix)));
+  }
+  // Its rules that are true now - the 🔔 on its card (NOTIFICATIONS_PLAN.md N-13)
+  get activeNotifications() {
+    return this.notifications.filter((r) => r.active && (r.enabled !== false));
+  }
+  // Readings a rule can compare with a number, then those that are on or off: what the device
+  // reports, not what it is told - except "on", where what a relay was told is its state. Its
+  // sensors first, then battery and signal; not its routing, which is the network's business.
+  get notifiableTopics() {
+    const ids = this.orderedGroupIds.filter((groupId) => groupId !== 'frugal_iot');
+    const strip = ids.filter((groupId) => this.isStatusStripGroup(groupId));
+    const all = ids.filter((groupId) => !strip.includes(groupId)).concat(strip)
+      .flatMap((groupId) => Object.values(this.groups[groupId].topics));
+    return all.filter((mt) => (mt.rw === 'r') && ['float', 'int', 'exponential'].includes(mt.type))
+      .concat(all.filter((mt) => (mt.type === 'bool') && ((mt.rw === 'r') || (mt.leaf === 'on'))));
   }
 
   // The built-in LED, for the status strip: it says the same thing a lit board does, at a glance.
@@ -2152,6 +2192,7 @@ class MqttWrapper extends HTMLElementExtended {
     mt.initialize({ type: "text", twig });
     mt.subscribe();
     this.state.elements["project"] = mt; // Store MqttTopicProject directly
+    mt.fetchNotifications();
     lastPlaceSave(this.state.organization, this.state.project);
     // So a page built around the wrapper knows a project now exists. topicschanged only fires once
     // a node arrives, which is too late for a project that has no devices yet.

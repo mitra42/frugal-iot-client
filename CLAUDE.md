@@ -13,7 +13,8 @@ it loadable on its own, and it is maintained by reaching the display elements **
 | `core.js` | none | MQTT plumbing, the `MqttTopic*` data tree, i18n and `el`, `server_config`, `MqttClient`, `MqttWrapper` |
 | `widgets.js` | core | `mqtt-bar`, `mqtt-text`, `mqtt-toggle`, `mqtt-gauge`, `mqtt-slider`, `mqtt-color`, `mqtt-choosetopic` — all shadow DOM |
 | `graph.js` | core, widgets, readings | `mqtt-graph`, `mqtt-graphdataset` — pulls Chart.js; also what `graphpage.js` shares with it: gaps, colours, the time axis, the y-axis toggle |
-| `cards.js` | core, map | the card UI: `mqtt-devicecard`, `mqtt-devicegrid`, `mqtt-projectback`, `mqtt-dashboard`, the layout store |
+| `cards.js` | core, map, notifications | the card UI: `mqtt-devicecard`, `mqtt-devicegrid`, `mqtt-projectback`, `mqtt-dashboard`, the layout store |
+| `notifications.js` | core | `mqtt-noderules` (a device's back), `mqtt-projectrules` (the project's Notifications card) and `mqtt-ruleeditor` (every rule, on that card), push in this browser, `/api/notifications` - see the server's `docs/NOTIFICATIONS_PLAN.md` |
 | `flash.js` | core | `mqtt-flash` — pulls esptool-js |
 | `map.js` | core | `mqtt-map` — the project's devices as pins; loads Leaflet as classic scripts on first open |
 | `nodeconfig.js` | none | the serial config protocol and the batch profile — no DOM, used by `flash.js` |
@@ -281,12 +282,14 @@ const mt = document.querySelector('mqtt-wrapper')?.projectMt?.findTopic(this.sta
 | `frugaliot:organizationchanged` | `MqttWrapper.onOrganization` | `{ organization }` | capabilities are per organization, so this precedes any project |
 | `frugaliot:cardmove` / `cardmoveover` | `mqtt-devicecard` | `{ nodeId, delta }` / `{ nodeId, targetNodeId }` | the card asks to be moved; the grid decides what that means |
 | `frugaliot:cardmode` | `mqtt-devicecard` | `{ nodeId, mode }` | so the grid can remember what was open |
-| `frugaliot:cardopen` | `mqtt-map` (a pin's popup), `mqtt-dashboard` (a pick ending, Open project) | `{ nodeId }` | the grid opens that card on its front and scrolls to it |
+| `frugaliot:cardopen` | `mqtt-map` (a pin's popup), `mqtt-dashboard` (a pick ending, Open project, `?card=`), the Network card, `mqtt-projectrules` | `{ nodeId }` | the grid opens that card on its front and scrolls to it; from the project's back, `mqtt-dashboard` turns to the front first |
+| `frugaliot:notificationschanged` | `MqttTopicProject.setNotifications` | `{ projectMt }` | the rules lists and each card's 🔔 redraw; fetched with the project, after an edit, when a push arrives, and on ⟳ - never polled |
 | `frugaliot:organizationtree` | `MqttWrapper` | `{ organizationMt }`, null when dropped | the organization page's map; only for READ on the whole organization |
 | `frugaliot:projectopen` | `mqtt-map` (a pin's popup, organization level) | `{ project, nodeId }` | `mqtt-dashboard` switches to that project, with the card open |
 | `frugaliot:cardclick` | `mqtt-devicecard` (any click on it) | `{ nodeId }` | the map pans to that device's pin, keeping its zoom |
 | `frugaliot:highlight` | `mqtt-devicecard` (mouse over, focus), `mqtt-map` (a pin hovered) | `{ nodeId }`, null to clear | the map rings that pin, the grid rings that card |
 | `frugaliot:locationpick` | `mqtt-devicecard` (the 📍 on its back) | `{ nodeId }` | `mqtt-dashboard` puts the project map into pick mode for that device |
+| `frugaliot:ruleedit` | `mqtt-noderules` (✎ on a compound rule, Advanced) | `{ rule }` | `mqtt-dashboard` turns to the back; `mqtt-projectback` opens Notifications and its editor on that rule |
 | `frugaliot:flashfile` | `mqtt-admin` (OTA section) | `{ org, path }` | the ⚡ beside an OTA file: `mqtt-projectback` opens the Flash card and passes it on |
 
 ---

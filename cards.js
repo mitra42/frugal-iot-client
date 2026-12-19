@@ -27,6 +27,7 @@ if (!('renderRoot' in HTMLElementExtendedMinimum.prototype)) {
 import { el, getString, hasCapability, ImagesUrl, isEditableTarget, relativeTime, server_config, XXX } from './core.js';
 import { renderNetwork } from './network.js';
 import './map.js';  // mqtt-map: small; the Leaflet it needs is not fetched until a map is opened
+import './notifications.js';  // mqtt-noderules on a device's back, mqtt-projectrules on the project's
 
 // Shape as well as colour, so status survives sunlight and colour blindness
 const STATUS_MARK = { live: '●', stale: '◌', offline: '○', never: '·' };
@@ -44,6 +45,7 @@ class MqttDeviceCard extends HTMLElementExtendedMinimum {
     this.state.elements = {};
     this.state.mode = 'summary';
     this.onGroupChanged = this.onGroupChanged.bind(this);
+    this.onNotificationsChanged = this.onNotificationsChanged.bind(this);
     this.onKeyDown = this.onKeyDown.bind(this);
     this.onPointerDown = this.onPointerDown.bind(this);
     this.onPointerMove = this.onPointerMove.bind(this);
@@ -57,6 +59,7 @@ class MqttDeviceCard extends HTMLElementExtendedMinimum {
     // Every message fires this, whether or not a widget is bound to the topic, so it is the one signal
     // a card needs. Filtered to this device below.
     document.addEventListener('frugaliot:groupchanged', this.onGroupChanged);
+    document.addEventListener('frugaliot:notificationschanged', this.onNotificationsChanged);
     // A device going quiet sends nothing, so nothing would re-render to show it - status and "4s
     // ago" would both sit at whatever they were when the last message arrived. This is the only
     // clock the card needs; status itself is derived, not timed.
@@ -76,6 +79,7 @@ class MqttDeviceCard extends HTMLElementExtendedMinimum {
   }
   disconnectedCallback() {
     document.removeEventListener('frugaliot:groupchanged', this.onGroupChanged);
+    document.removeEventListener('frugaliot:notificationschanged', this.onNotificationsChanged);
     clearInterval(this.state.tick);
     this.removeEventListener('keydown', this.onKeyDown);
     this.removeEventListener('pointerdown', this.onPointerDown);
@@ -100,6 +104,9 @@ class MqttDeviceCard extends HTMLElementExtendedMinimum {
   }
   onGroupChanged(e) {
     if (e.detail && (e.detail.nodeMt === this.mt)) this.refresh();
+  }
+  onNotificationsChanged(e) {
+    if (this.mt && e.detail && (e.detail.projectMt === this.mt.projectMt)) this.refresh();
   }
   // Not on touch: a tap already opens the card, and a ring left behind on the map would just be noise
   onHighlightOn(e) {
@@ -162,6 +169,17 @@ class MqttDeviceCard extends HTMLElementExtendedMinimum {
     if (e.rows && (e.widgets.length !== nodeMt.frontRows.filter((r) => r.mt).length)) this.renderAndReplace();
   }
 
+  // One of its rules is true now; the back is where they are (NOTIFICATIONS_PLAN.md N-13)
+  renderBell() {
+    const active = this.nodeMt.activeNotifications;
+    if (!active.length) return null;
+    return el('button', {
+      class: 'fi-bell', type: 'button', i8n: false, textContent: '🔔',
+      title: active.map((r) => r.label || r.text).join(', '),
+      onclick: (e) => { e.stopPropagation(); this.mode = 'back'; },
+    });
+  }
+
   // A dot the colour the LED is showing, or dark when it is off - the same thing the board itself
   // tells you from across the room
   renderLed() {
@@ -176,6 +194,7 @@ class MqttDeviceCard extends HTMLElementExtendedMinimum {
 
   renderMeta() {
     return [
+      this.renderBell(),
       this.renderLed(),
       this.renderBattery(),
       (this.nodeMt.status === 'live') ? null : el('span', { class: 'fi-age', i8n: false, textContent: this.ageText }),
@@ -494,6 +513,16 @@ class MqttDeviceCard extends HTMLElementExtendedMinimum {
       unknown.map((u) => this.field(u.twig, String(u.value))));
   }
 
+  // The rules that read this device, and a form for one more (NOTIFICATIONS_PLAN.md N-6). Not for a
+  // device with nothing to compare and no rules - the section would be empty.
+  renderNotificationsSection() {
+    const nodeMt = this.nodeMt;
+    if (!nodeMt.projectMt || (!nodeMt.notifiableTopics.length && !nodeMt.notifications.length)) return null;
+    const rules = el('mqtt-noderules');
+    rules.mt = nodeMt;
+    return this.section('Notifications', [rules]);
+  }
+
   // The one thing still collapsed: paths and internals, for debugging rather than for the field
   renderAdvanced() {
     const nodeMt = this.nodeMt;
@@ -523,6 +552,7 @@ class MqttDeviceCard extends HTMLElementExtendedMinimum {
         ...groups.filter(([id]) => id.startsWith('control')).map(([id, g]) => this.renderControlSection(id, g)),
         ...groups.filter(([id]) => !id.startsWith('control')).map(([id, g]) => this.renderReadingSection(id, g)),
         this.renderUnrecognisedSection(),
+        this.renderNotificationsSection(),
         this.renderAdvanced(),
       ].filter(Boolean)),
     ];
@@ -694,6 +724,7 @@ class MqttDeviceGrid extends HTMLElementExtendedMinimum {
   disconnectedCallback() {
     document.removeEventListener('frugaliot:topicschanged', this.onTopicsChanged);
     document.removeEventListener('frugaliot:cardopen', this.onCardOpen);
+    document.removeEventListener('frugaliot:ruleedit', this.onRuleEdit);
     document.removeEventListener('frugaliot:highlight', this.onHighlight);
   }
   onTopicsChanged() { this.sync(); }
@@ -834,6 +865,8 @@ const ADMIN_CARDS = [
   { section: 'info',  title: 'Info',            capability: null, own: true },
   // How each device reaches the broker, as a tree - anyone who can see the devices can see this
   { section: 'network', title: 'Network',       capability: null, own: true },
+  // READ: anyone who can see a reading may ask to be told about it (NOTIFICATIONS_PLAN.md N-7)
+  { section: 'notifications', title: 'Notifications', capability: 'READ', own: true },
   // The list is for anyone who can push firmware or flash it; uploading and deleting are OTAUPDATE's.
   { section: 'ota',   title: 'OTA',             capability: ['OTAUPDATE', 'OTAFLASH'] },
   { section: 'otaupload', title: 'OTA Upload',  capability: 'OTAUPDATE' },
@@ -867,16 +900,19 @@ class MqttProjectBack extends HTMLElementExtendedMinimum {
     this.state.elements = {};
     this.state.open = {};
     this.onFlashFile = this.onFlashFile.bind(this);
+    this.onRuleEdit = this.onRuleEdit.bind(this);
     this.onRouteChanged = this.onRouteChanged.bind(this);
   }
   connectedCallback() {
     super.connectedCallback();
     document.addEventListener('frugaliot:flashfile', this.onFlashFile);
+    document.addEventListener('frugaliot:ruleedit', this.onRuleEdit);
     document.addEventListener('frugaliot:groupchanged', this.onRouteChanged);
     document.addEventListener('frugaliot:topicschanged', this.onRouteChanged);
   }
   disconnectedCallback() {
     document.removeEventListener('frugaliot:flashfile', this.onFlashFile);
+    document.removeEventListener('frugaliot:ruleedit', this.onRuleEdit);
     document.removeEventListener('frugaliot:groupchanged', this.onRouteChanged);
     document.removeEventListener('frugaliot:topicschanged', this.onRouteChanged);
     clearTimeout(this.state.redrawPending);
@@ -893,6 +929,16 @@ class MqttProjectBack extends HTMLElementExtendedMinimum {
     if (card.scrollIntoView) card.scrollIntoView({behavior: 'smooth', block: 'start'}); // jsdom has none
   }
 
+  // A device's back asks for its rule in the editor (NOTIFICATIONS_PLAN.md N-11) - as OTA asks Flash
+  onRuleEdit(e) {
+    const card = this.state.elements.notifications;
+    if (!card || !e.detail) return;
+    if (!this.state.open.notifications) this.toggle('notifications');
+    const rules = card.querySelector('mqtt-projectrules');
+    if (rules) rules.editRule(e.detail.rule || {});
+    if (card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' }); // jsdom has none
+  }
+
   // An admin card has a summary and a back, and nothing that makes sense as a front: it is its name
   // until you open it. Seven expanded at once is a wall of forms.
   // The content is built on first open and then kept, so switching between cards does not discard a
@@ -902,7 +948,7 @@ class MqttProjectBack extends HTMLElementExtendedMinimum {
     this.state.open[section] = open;
     const card = this.state.elements[section];
     const spec = ADMIN_CARDS.find((c) => c.section === section);
-    if (open && !card.querySelector('mqtt-admin, .fi-infocard')) {
+    if (open && !card.querySelector('mqtt-admin, .fi-infocard, .fi-networkcard, mqtt-projectrules')) {
       // Info is ours; everything else is a section of the existing admin element, not redesigned (D-30)
       card.append(spec.own ? this.renderOwn(section) : el('mqtt-admin', { section, org: this.state.organization, project: this.getAttribute('project') || undefined }));
     }
@@ -911,10 +957,21 @@ class MqttProjectBack extends HTMLElementExtendedMinimum {
 
   get projectMt() { return this.mt; }
   renderOwn(section) {
-    return (section === 'network') ? (this.state.elements.network = this.renderNetworkCard()) : this.renderInfo();
+    // Not elements.network, which is the admin card holding it
+    if (section === 'network') return (this.state.elements.networkCard = this.renderNetworkCard());
+    if (section === 'notifications') {
+      const rules = el('mqtt-projectrules');
+      rules.mt = this.projectMt;
+      return rules;
+    }
+    return this.renderInfo();
   }
+  // A device's box opens its card, as a pin on the map does (NOTIFICATIONS_PLAN.md N-8b)
   renderNetworkCard() {
-    return el('div', { class: 'fi-networkcard' }, [renderNetwork(this.projectMt)]);
+    return el('div', { class: 'fi-networkcard', onclick: (e) => {
+      const box = e.target.closest && e.target.closest('[data-node]');
+      if (box) document.dispatchEvent(new CustomEvent('frugaliot:cardopen', { detail: { nodeId: box.getAttribute('data-node') } }));
+    } }, [renderNetwork(this.projectMt)]);
   }
   // Redrawn when a device's uplink, cost or hops changes - at most twice a second, as they come in bursts
   onRouteChanged(e) {
@@ -922,7 +979,7 @@ class MqttProjectBack extends HTMLElementExtendedMinimum {
     if ((groupId && (groupId !== 'frugal_iot')) || !this.state.open.network || this.state.redrawPending) return;
     this.state.redrawPending = setTimeout(() => {
       this.state.redrawPending = null;
-      const card = this.state.elements.network;
+      const card = this.state.elements.networkCard;
       if (card) card.replaceChildren(renderNetwork(this.projectMt));
     }, 500);
   }
@@ -981,9 +1038,15 @@ class MqttDashboard extends HTMLElementExtendedMinimum {
     this.onLocationPick = this.onLocationPick.bind(this);
     this.onOrganizationTree = this.onOrganizationTree.bind(this);
     this.onProjectOpen = this.onProjectOpen.bind(this);
+    this.onCardOpen = this.onCardOpen.bind(this);
+    this.onRuleEdit = this.onRuleEdit.bind(this);
   }
   connectedCallback() {
+    // ?card=<nodeId> - where a notification's link lands (NOTIFICATIONS_PLAN.md N-8b)
+    this.state.cardToOpen = new URL(window.location.href).searchParams.get('card') || null;
     super.connectedCallback();
+    document.addEventListener('frugaliot:cardopen', this.onCardOpen);
+    document.addEventListener('frugaliot:ruleedit', this.onRuleEdit);
     // A location arriving changes no topic list, so topicschanged never says the map now has a pin
     document.addEventListener('frugaliot:groupchanged', this.onGroupChanged);
     document.addEventListener('frugaliot:locationpick', this.onLocationPick);
@@ -1007,6 +1070,7 @@ class MqttDashboard extends HTMLElementExtendedMinimum {
     document.removeEventListener('frugaliot:locationpick', this.onLocationPick);
     document.removeEventListener('frugaliot:organizationtree', this.onOrganizationTree);
     document.removeEventListener('frugaliot:projectopen', this.onProjectOpen);
+    document.removeEventListener('frugaliot:cardopen', this.onCardOpen);
     document.removeEventListener('frugaliot:projectchanged', this.onProjectChanged);
     document.removeEventListener('frugaliot:topicschanged', this.onProjectChanged);
     document.removeEventListener('frugaliot:organizationchanged', this.onOrganizationChanged);
@@ -1053,6 +1117,31 @@ class MqttDashboard extends HTMLElementExtendedMinimum {
       if (layoutOpen(layout, e.detail.nodeId)) layoutSave(this.projectMt, layout);
     }
   }
+  // From the project's back - a device in the Network card, or in a notification - where there is
+  // no grid to hear it: turn to the front, whose grid then opens the card
+  onCardOpen(e) {
+    if ((this.state.mode !== 'back') || !e.detail || !this.projectMt) return;
+    this.state.mode = 'front';
+    this.refreshBody();
+    document.dispatchEvent(new CustomEvent('frugaliot:cardopen', { detail: { nodeId: e.detail.nodeId } }));
+  }
+  // From a device's back, where there is no project back to hear it: turn over, and ask again
+  onRuleEdit(e) {
+    if ((this.state.mode === 'back') || !e.detail || !this.projectMt) return;
+    this.state.mode = 'back';
+    this.refreshBody();
+    document.dispatchEvent(new CustomEvent('frugaliot:ruleedit', { detail: e.detail }));
+  }
+  // ?card= waits for its device: until the grid has its card, each refresh asks again, and the grid
+  // remembers it open meanwhile
+  openCardFromUrl() {
+    const nodeId = this.state.cardToOpen;
+    const grid = nodeId && this.querySelector('mqtt-devicegrid');
+    if (!grid) return;
+    document.dispatchEvent(new CustomEvent('frugaliot:cardopen', { detail: { nodeId } }));
+    if (grid.state.cards.has(nodeId)) this.state.cardToOpen = null;
+  }
+
   // From a card's 📍, and back to that card when it is done
   onLocationPick(e) {
     const map = this.state.elements.map;
@@ -1115,6 +1204,7 @@ class MqttDashboard extends HTMLElementExtendedMinimum {
       onclick: () => { this.state.mode = (this.state.mode === 'back') ? 'front' : 'back'; this.refreshBody(); },
     })] : []));
     this.refreshMap();
+    this.openCardFromUrl();
   }
 
   // The map belongs to the front, and is offered only once there is something to put on it. Picking

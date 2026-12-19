@@ -174,7 +174,7 @@ div.mqtt-text {
         .refresh.busy { animation: fi-spin 1s linear infinite; cursor: progress; }
         /* An OTA row's glyphs: the padding is the whole hit area, so a mis-tap cannot reach delete. */
         .otaicon { text-decoration: none; padding: 0 0.3em; }
-        .message {margin: 0.5em; font-weight: bold; font-size: x-large; }
+        .message {margin: 0.5em; font-weight: bold; font-size: x-large; white-space: pre-line; }
         /* An enrolment secret is a long unbroken string; without this it runs off a phone. */
         .enrolment__line { word-break: break-all; }
         /* The enrolment state table: compact, since most of its cells are one word. */
@@ -411,6 +411,46 @@ div.outer.mqtt-bar > div.ends {
     display: block;
     max-width: 100%;
 }
+
+/* Notification rules (notifications.js): light DOM, so these reach the inputs directly */
+.fi-rule { display: flex; align-items: baseline; gap: 6px; padding: 2px 0; min-width: 0; }
+.fi-rule__mark { color: var(--fi-muted); flex: 0 0 auto; }
+.fi-rule--active .fi-rule__mark { color: var(--fi-live); }
+.fi-rule__name { flex: 1; min-width: 0; overflow-wrap: anywhere; unicode-bidi: plaintext; }
+.fi-rule--disabled .fi-rule__name { color: var(--fi-muted); text-decoration: line-through; }
+.fi-rule__last { color: var(--fi-muted); font-size: 0.85em; flex: 0 0 auto; }
+.fi-ruleform { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.fi-ruleform__lead { color: var(--fi-muted); font-size: 0.9em; }
+.fi-ruleform__when { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; min-width: 0; }
+.fi-ruleform__topic { flex: 1 1 10em; min-width: 0; }
+.fi-ruleform__value { width: 5em; }
+.fi-ruleform__hyst { width: 3.5em; }
+.fi-ruleform__units { color: var(--fi-muted); }
+.fi-ruleform__label { width: 100%; box-sizing: border-box; }
+.fi-ruleform__cleared { display: flex; align-items: center; gap: 6px; font-size: 0.9em; }
+.fi-ruleform__buttons { display: flex; gap: 6px; }
+.fi-ruleform__note, .fi-rules__none, .fi-rules__devices, .fi-rules__subscribers { color: var(--fi-muted); font-size: 0.85em; }
+.fi-rules__message:empty { display: none; }
+.fi-rules__message--error { color: #b3261e; }
+.fi-rules__item { padding: 4px 0; border-bottom: 1px solid rgba(0, 0, 0, 0.06); }
+.fi-rules__here { display: flex; align-items: baseline; gap: 8px; }
+.fi-linkbtn { background: none; border: 0; padding: 0 6px 0 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
+.fi-rule__icon { flex: 0 0 auto; }
+.fi-rules__head { display: flex; align-items: center; gap: 6px; }
+.fi-rules__head > span { flex: 1; }
+.fi-rules__devices, .fi-rules__subscribers { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.fi-rules__me { margin-left: auto; }
+.fi-rules__person { display: inline-flex; align-items: baseline; gap: 2px; }
+/* The editor (NOTIFICATIONS_PLAN.md N-11): a group's conditions indent under its all/any */
+.fi-ruleedit { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; padding: 8px; border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 6px; }
+.fi-ruleedit__line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 0.9em; }
+.fi-cond__group { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fi-cond__group--nested { margin-left: 1em; padding-left: 6px; border-left: 2px solid rgba(0, 0, 0, 0.12); }
+.fi-cond__row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; min-width: 0; }
+.fi-cond__row select { max-width: 100%; min-width: 0; }
+.fi-cond__add, .fi-cond__join { align-self: flex-start; }
+.fi-bell { background: none; border: 0; padding: 0 2px; cursor: pointer; font: inherit; line-height: 1; }
+.fi-network__node[data-node] { cursor: pointer; }
 
 /* The grid. One mechanism on every screen: an ordered list, reflowing into as many columns as fit,
    so the same drag works on a phone and a desktop (CARDS_UX.md D-12). */

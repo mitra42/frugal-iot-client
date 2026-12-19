@@ -190,6 +190,55 @@
                   <span class="max">
                     "100"
                 <slot>
+      <section class="fi-section">
+        <h4 class="fi-section__title">
+          "Notifications"
+        <mqtt-noderules>
+          <div class="fi-rules__list">
+          <form class="fi-ruleform">
+            <label class="fi-ruleform__lead">
+              "Notify me when"
+            <div class="fi-ruleform__when">
+              <select class="fi-ruleform__topic">
+                <option value="dev/lotus/esp8266-fb94bb/sht/temperature">
+                  "SHT: Temperature"
+                <option value="dev/lotus/esp8266-fb94bb/sht/humidity">
+                  "SHT: Humidity"
+                <option value="dev/lotus/esp8266-fb94bb/battery/battery">
+                  "Battery: Voltage"
+                <option value="dev/lotus/esp8266-fb94bb/health/wifibars">
+                  "System: WiFi"
+                <option value="dev/lotus/esp8266-fb94bb/controlhysteresis/out">
+                  "Control: Out"
+                <option value="dev/lotus/esp8266-fb94bb/relay/on">
+                  "Relay: On"
+              <select class="fi-ruleform__op">
+                <option value="<">
+                  "Below"
+                <option value=">">
+                  "Above"
+              <input class="fi-ruleform__value" type="number">
+              <span class="fi-ruleform__units">
+                "°C"
+              <span class="fi-when__hyst">
+                <span class="fi-when__pm">
+                  "±"
+                <input class="fi-ruleform__hyst" type="number" min="0">
+            <input class="fi-ruleform__label" type="text">
+            <label class="fi-ruleform__cleared">
+              <input type="checkbox">
+              <span>
+                "Also when it clears"
+            <div class="fi-ruleform__buttons">
+              <button class="fi-btn" type="submit">
+                "Add"
+              <button class="fi-btn" type="button">
+                "Cancel"
+              <button class="fi-btn" type="button">
+                "Advanced"
+            <div class="fi-ruleform__note">
+              "This browser cannot receive notifications"
+          <div class="fi-rules__message">
       <details class="fi-advanced">
         <summary>
           "Advanced"

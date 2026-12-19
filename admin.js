@@ -7,7 +7,7 @@
 
 import {EL, GET, HTMLElementExtended} from '/node_modules/html-element-extended/htmlelementextended.js';
 import mqtt from '/node_modules/mqtt/dist/mqtt.esm.js'; // https://www.npmjs.com/package/mqtt
-import { CssUrl, DELETE, POST, XXX, brokerHost, configSet, el, getString, getStringWith, hasCapability, mqttTempConnect, mqtt_subscribe, mqtt_unsubscribe, retainedPattern, language, mqtt_client, redirectToLogin, server_config } from './core.js';
+import { CssUrl, DELETE, POST, XXX, brokerHost, configSet, el, getString, getStringWith, hasCapability, hasOrganizationCapability, mqttTempConnect, mqtt_subscribe, mqtt_unsubscribe, retainedPattern, language, mqtt_client, redirectToLogin, server_config } from './core.js';
 
 
 // How to connect assistants other than Claude Code - one place, kept up to date by their users
@@ -1345,9 +1345,32 @@ class MqttAdmin extends HTMLElementExtended { // TODO-89 may depend on organizat
       el('p', {textContent: "No projects added for this organization yet."}) :
       el('p', {}, this.state.projects_list.map(p => [
           `${p.id}: ${p.name}`,
+          // The server allows it only to an administrator of the whole organization
+          hasOrganizationCapability(this.state.org, 'ADMIN')
+            ? el('span', {class: 'pseudolink', textContent: ' 🗑 ', title: "Delete this project",
+                onclick: this.onProjectDelete.bind(this, p.id)})
+            : null,
           el('br', {}),
         ])
       );
+  }
+  // Typed, not OK'd: it deletes every node in the project. Readings are kept.
+  onProjectDelete(project) {
+    const typed = window.prompt(getStringWith("Delete %s and all its nodes? Type its id to confirm.", project));
+    if (typed === null) return;
+    if (typed.trim() !== project) { this.message("Not deleted - the id did not match"); return; }
+    POST(`/project_delete/${this.state.org}`, {project}, (err, json) => {
+      if (!err && project === this.getAttribute('project')) {
+        // The page is showing the project that has gone, so start again at the organization
+        window.alert(json.message);
+        const lang = new URL(window.location.href).searchParams.get('lang');
+        window.location.assign(window.location.pathname + (lang ? `?lang=${encodeURIComponent(lang)}` : ''));
+        return;
+      }
+      this.message(err ? err.message : json.message, false);
+      this.getProjectsList();
+      GET("/config.json", {}, (cerr, config) => { if (!cerr) configSet(config); });
+    });
   }
   projectsAddForm() {
     let EL = el('form', {}, [
@@ -1590,6 +1613,7 @@ class MqttAdmin extends HTMLElementExtended { // TODO-89 may depend on organizat
               name: device.title || "",
               description: device.description || "",
               lastSeen: this.formatLastSeen(device.lastSeen ? device.lastSeen * 1000 : null),
+              neverSeen: !device.lastSeen,
               otakey: device.otaKey || ""
             });
           });
@@ -1976,6 +2000,7 @@ class MqttAdmin extends HTMLElementExtended { // TODO-89 may depend on organizat
            name: nodeData["frugal_iot/name"] || "",
            description: nodeData["frugal_iot/description"] || "",
            lastSeen: this.formatLastSeen(nodeData.lastseen),
+           neverSeen: !nodeData.lastseen,
            otakey: nodeData["ota/key"] || ""
          });
        });
@@ -1984,7 +2009,23 @@ class MqttAdmin extends HTMLElementExtended { // TODO-89 may depend on organizat
    }
 
    nodesTable() {
-     return this.nodesTableFor('nodes_table', () => this.nodesForOrg(this.state.org), "No nodes found for this organization");
+     return this.nodesTableFor('nodes_table', () => this.nodesForOrg(this.state.org), "No nodes found for this organization", {
+       label: "Delete",
+       cell: (node) => el('td', {}, [
+         el('span', {class: 'pseudolink', textContent: ' 🗑 ', title: "Delete this node",
+           onclick: this.onNodeDelete.bind(this, node.projectId, node.nodeId)}),
+       ]),
+     });
+   }
+   // Its readings are kept; the server says what else it removed, kept, or could not reach
+   onNodeDelete(project, nodeid) {
+     if (!window.confirm(getStringWith("Delete %s?", `${project}/${nodeid}`) + "\n\n" +
+       getString("If it is still running it will come back. To stop it for good, Deny it."))) return;
+     POST(`/node_delete/${this.state.org}`, {project, nodeid}, (err, json) => {
+       this.message(err ? err.message : json.message, false);
+       this.refreshNodesTable();
+       this.getEnrolledNodes();
+     });
    }
 
    // Shared, sortable nodes table with an editable Project ID cell - used by both the Nodes tab
@@ -2029,7 +2070,9 @@ class MqttAdmin extends HTMLElementExtended { // TODO-89 may depend on organizat
        {label: "Node ID", field: 'nodeId', cell: (node) => el('td', {textContent: node.nodeId, i8n: false})},
        {label: "Node Name", field: 'name', cell: (node) => el('td', {textContent: node.name, i8n: false})},
        {label: "Description", field: 'description', cell: (node) => el('td', {textContent: node.description, i8n: false})},
-       {label: "Last Seen", field: 'lastSeen', cell: (node) => el('td', {textContent: node.lastSeen, i8n: false})},
+       // The server has kept last-seen times only since DELETE_PLAN.md R-1, so "never" means "not since then"
+       {label: "Last Seen", field: 'lastSeen', cell: (node) => el('td', {textContent: node.lastSeen, i8n: false,
+         ...(node.neverSeen ? {title: getString("Not since the server began recording it")} : {})})},
        {label: "OTA Key", field: 'otakey', cell: (node) => el('td', {textContent: node.otakey, i8n: false})},
      ];
 
